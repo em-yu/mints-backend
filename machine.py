@@ -1,0 +1,61 @@
+import numpy as np
+
+class Machine:
+
+    end_effector_pos : np.ndarray
+    channels : np.ndarray
+
+    up_bounds : np.ndarray
+    low_bounds : np.ndarray
+
+    # def get_end_effector_pos(self):
+        # return self.end_effector_pos
+    
+    # def set_end_effector_position(self, pos : np.ndarray) -> bool:
+        # Unimplemented in base class
+        # return False
+
+class CoreXYMachine(Machine):
+
+    def __init__(
+            self,
+            min_X,
+            min_Y,
+            min_Z,
+            max_X,
+            max_Y,
+            max_Z
+    ):
+        self.end_effector_pos = np.zeros(3, dtype=float)
+        self.channels = np.zeros(3, dtype=float)
+
+        self.up_bounds = np.array([max_X, max_Y, max_Z], dtype=float)
+        self.low_bounds = np.array([min_X, min_Y, min_Z], dtype=float)
+
+    def fwd(self, dA, dB, dZ) -> np.ndarray:
+        dX = 0.5 * (dA + dB)
+        dY = 0.5 * (dA - dB)
+        return np.array([dX, dY, dZ])
+    
+    def inv(self, dX, dY, dZ) -> np.ndarray:
+        dA = dX + dY
+        dB = dX - dY
+        return np.array([dA, dB, dZ])
+    
+    def move(self, delta_channels : np.ndarray):
+        self.channels = self.channels + delta_channels
+        self.end_effector_pos = self.fwd(self.channels[0], self.channels[1], self.channels[2])
+
+    # def set_end_effector_position(self, pos : np.ndarray) -> bool:
+    #     if np.any(pos > self.up_bounds) or np.any(pos < self.low_bounds):
+    #         return False
+        
+    #     self.end_effector_pos = pos
+
+    #     # IK
+    #     self.channels[0] = pos[0] + pos[1]
+    #     self.channels[1] = pos[0] - pos[1]
+
+    #     self.channels[2] = pos[2]
+
+    #     return True

@@ -9,7 +9,6 @@ import argparse
 import asyncio
 from websockets.asyncio.server import serve, broadcast
 import websockets
-
 import serial_asyncio
 
 
@@ -45,7 +44,7 @@ async def stepdance_receive_next_line(r : asyncio.StreamReader):
     # first_byte = await r.read(1)
     # print("first byte", first_byte)
     msg = await r.readuntil(b'\n')
-    # print(f'received: {msg.rstrip().decode()}')
+    print(f'received: {msg.rstrip().decode()}')
 
     return msg
 
@@ -60,7 +59,7 @@ async def stepdance_listener(r : asyncio.StreamReader):
 async def stepdance_send(w : asyncio.StreamWriter, msg : bytes):
     w.write(msg)
     await w.drain()
-    print(f"sent {msg}")
+    # print(f"sent {msg}")
 
 def ws_send(msg):
     broadcast(websocket_connections, msg)
@@ -70,21 +69,23 @@ async def ws_handler(websocket):
     print("run ws_handler")
     websocket_connections.add(websocket)
     while True:
-        print("ws loop")
+        # print("ws loop")
         message = await websocket.recv()
-        print("ws rcv:", message)
+        # print("ws rcv:", message)
 
         m_data = json.loads(message)
 
         try:
-            channel = m_data["channel"]
-            delta = m_data["delta"]
+            for per_channel_data in m_data:
+                channel = per_channel_data["channel"]
+                delta = per_channel_data["delta"]
 
-            if channel in next_frame_offsets:
-                next_frame_offsets[channel] += delta # cumulative on a single frame
+                if channel in next_frame_offsets:
+                    next_frame_offsets[channel] += delta # cumulative on a single frame
 
         except Exception as e:
             print(f"Unexpected message format: {e}")
+
             continue
         
 
@@ -98,7 +99,7 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
         await asyncio.create_task(wait_fixed_time(prev_exec_time, period_s))
 
         # Execute below code every time period_s has elapsed
-        print("running fixed time loop, time:", time.perf_counter())
+        # print("running fixed time loop, time:", time.perf_counter())
 
         # Read latest machine state
 
@@ -141,8 +142,8 @@ async def main():
     await asyncio.gather(
         asyncio.create_task(ws_server.serve_forever()),
         asyncio.create_task(stepdance_listener(reader)),
-        asyncio.create_task(main_loop_fixed_time(writer, 0.001))
-        # asyncio.create_task(main_loop_fixed_time(writer, 1))
+        # asyncio.create_task(main_loop_fixed_time(writer, 0.005))
+        asyncio.create_task(main_loop_fixed_time(writer, 0.1))
     )
 
 

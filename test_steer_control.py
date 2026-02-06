@@ -1,0 +1,155 @@
+import random
+import time
+import json
+import argparse
+import asyncio
+from websockets.asyncio.server import serve, broadcast
+import websockets
+import serial_asyncio
+import numpy as np
+import traceback
+
+
+from machine import CoreXYMachine
+from controller import SteeringController
+
+plotter = CoreXYMachine(0, 0, 0, 100, 60, 10)
+velocity = 2
+controller = SteeringController(plotter, velocity, nb_transition_frames=50, axes=[0, 1])
+MAX_PER_FRAME_DELTA = 10
+
+
+parser = argparse.ArgumentParser()
+parser.add_argument(
+    "--arduino-port", default="COM4", help="Arduino port"
+)
+
+args = parser.parse_args()
+
+
+
+websocket_connections = set()
+
+# System state objects
+# must be a 1-byte signed int: [-128, 127]
+next_frame_offsets = {
+    'X': 0,
+    'Y': 0,
+    'Z': 0,
+}
+
+
+async def stepdance_receive_next_line(r : asyncio.StreamReader):
+    # while True:
+        # by = await r.read(1)
+        # print(by)
+    # first_byte = await r.read(1)
+    # print("first byte", first_byte)
+    msg = await r.readuntil(b'\n')
+    print(f'received: {msg.rstrip().decode()}')
+
+    return msg
+
+async def stepdance_listener(r : asyncio.StreamReader):
+    while True:
+        # print("stepdance loop")
+        next_line = await stepdance_receive_next_line(r)
+        # do something with that input?
+        print(f'received: {next_line.rstrip().decode()}')
+        # ws_send(next_line)
+
+async def stepdance_send(w : asyncio.StreamWriter, msg : bytes):
+    w.write(msg)
+    await w.drain()
+    # print(f"sent {msg}")
+
+def ws_send(msg):
+    broadcast(websocket_connections, msg)
+    
+
+async def ws_handler(websocket):
+    print("run ws_handler")
+    websocket_connections.add(websocket)
+    while True:
+        # print("ws loop")
+        message = await websocket.recv()
+        # print("ws rcv:", message)
+
+        m_data = json.loads(message)
+        # Expecting message like: {"target": [10, 0]}
+        steer_target = None
+
+        try:
+            steer_target = np.array(m_data["target"])
+            print(steer_target)
+
+        except Exception as e:
+            print(f"Unexpected message format: {e}")
+            continue
+
+        if steer_target is not None:
+            controller.set_target(steer_target)
+        
+
+async def wait_fixed_time(prev_exec_time, wait_time):
+    while time.perf_counter() < prev_exec_time + wait_time:
+        pass
+
+async def main_loop_fixed_time(stepdance_writer, period_s):
+    prev_exec_time = time.perf_counter()
+    while True:
+        await asyncio.create_task(wait_fixed_time(prev_exec_time, period_s))
+
+        # Execute below code every time period_s has elapsed
+        # print("running fixed time loop, time:", time.perf_counter())
+
+
+        next_vel_XY = controller.run() 
+        next_channels_delta = plotter.inv(next_vel_XY[0], next_vel_XY[1], 0)
+
+        # Apply to virtual machine and update UI
+        plotter.move(next_channels_delta)
+        ws_send(json.dumps({"X": plotter.end_effector_pos[0], "Y": plotter.end_effector_pos[1], "Z": plotter.end_effector_pos[2]}))
+
+        # Apply to physical machine
+        # - Transform values to [-128, 127] integers
+        int_delta = np.clip(128 * next_channels_delta / MAX_PER_FRAME_DELTA, -128, 127).astype(int)
+
+        # - Send to stepdance through serial
+        bytes_delta = int(int_delta[0]).to_bytes(1, byteorder='big', signed=True) + int(int_delta[1]).to_bytes(1, byteorder='big', signed=True) + int(int_delta[2]).to_bytes(1, byteorder='big', signed=True)
+        await stepdance_send(stepdance_writer, bytes_delta)
+
+        prev_exec_time = time.perf_counter()
+
+
+
+async def main():
+    reader, writer = await serial_asyncio.open_serial_connection(url=args.arduino_port, baudrate=115200)
+
+    ws_server = await serve(ws_handler, "localhost", 8001)
+    # print(ws_server)
+
+    # await ws_server.serve_forever()
+
+    await asyncio.gather(
+        asyncio.create_task(ws_server.serve_forever()),
+        asyncio.create_task(stepdance_listener(reader)),
+        asyncio.create_task(main_loop_fixed_time(writer, 0.005))
+        # asyncio.create_task(main_loop_fixed_time(writer, 0.1))
+    )
+
+
+async def open_connection(port):
+    reader, writer = await serial_asyncio.open_serial_connection(url=port, baudrate=115200)
+    return reader, writer
+   
+
+async def monitor_serial(reader : asyncio.StreamReader):
+    # Read input data from stepdance
+    receive_coroutine = stepdance_receive_next_line(reader)
+    rcv_task = asyncio.create_task(receive_coroutine)
+
+    await rcv_task
+
+loop = asyncio.get_event_loop()
+loop.run_until_complete(main())
