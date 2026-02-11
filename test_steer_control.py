@@ -13,10 +13,27 @@ import traceback
 from machine import CoreXYMachine
 from controller import SteeringController
 
-plotter = CoreXYMachine(0, 0, 0, 100, 60, 10)
-velocity = 2
-controller = SteeringController(plotter, velocity, nb_transition_frames=50, axes=[0, 1])
-MAX_PER_FRAME_DELTA = 10
+LOOP_PERIOD_S = 0.001
+MAX_STEPS_PER_PERIOD = 6 # max of 25k steps / seconds => max of 25 steps per ms (loop period)
+
+# pocket plotter: 40mm = 3200 steps (1/16 microstepping)
+
+plotter = CoreXYMachine(
+    40/3200,
+    40/3200,
+    0, 
+    0, 
+    0, 
+    100, 
+    60, 
+    10)
+
+velocity_mm_per_s = 50
+transition_time_s = 0
+nb_transition_frames = int(transition_time_s / LOOP_PERIOD_S)
+velocity = velocity_mm_per_s * LOOP_PERIOD_S # mm / loop period (1ms)
+controller = SteeringController(plotter, velocity, nb_transition_frames=nb_transition_frames, axes=[0, 1])
+# MAX_PER_FRAME_DELTA = 10
 
 
 parser = argparse.ArgumentParser()
@@ -107,17 +124,21 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
         next_vel_XY = controller.run() 
         next_channels_delta = plotter.inv(next_vel_XY[0], next_vel_XY[1], 0)
 
-        # Apply to virtual machine and update UI
-        plotter.move(next_channels_delta)
-        ws_send(json.dumps({"X": plotter.end_effector_pos[0], "Y": plotter.end_effector_pos[1], "Z": plotter.end_effector_pos[2]}))
 
         # Apply to physical machine
         # - Transform values to [-128, 127] integers
-        int_delta = np.clip(128 * next_channels_delta / MAX_PER_FRAME_DELTA, -128, 127).astype(int)
+        int_delta = np.clip(128 * next_channels_delta / MAX_STEPS_PER_PERIOD, -128, 127).astype(int)
+        # print(f"raw delta: {next_channels_delta}, int delta: {int_delta}")
 
         # - Send to stepdance through serial
         bytes_delta = int(int_delta[0]).to_bytes(1, byteorder='big', signed=True) + int(int_delta[1]).to_bytes(1, byteorder='big', signed=True) + int(int_delta[2]).to_bytes(1, byteorder='big', signed=True)
         await stepdance_send(stepdance_writer, bytes_delta)
+
+        # Apply to virtual machine and update UI
+        rounded_delta = int_delta / 128 * MAX_STEPS_PER_PERIOD
+        plotter.move(rounded_delta)
+        ws_send(json.dumps({"X": plotter.end_effector_pos[0], "Y": plotter.end_effector_pos[1], "Z": plotter.end_effector_pos[2]}))
+
 
         prev_exec_time = time.perf_counter()
 
@@ -134,7 +155,7 @@ async def main():
     await asyncio.gather(
         asyncio.create_task(ws_server.serve_forever()),
         asyncio.create_task(stepdance_listener(reader)),
-        asyncio.create_task(main_loop_fixed_time(writer, 0.005))
+        asyncio.create_task(main_loop_fixed_time(writer, LOOP_PERIOD_S))
         # asyncio.create_task(main_loop_fixed_time(writer, 0.1))
     )
 

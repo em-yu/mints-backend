@@ -4,7 +4,7 @@ from machine import Machine
 
 def normalize_vec(vec):
     norm = np.linalg.norm(vec)
-    if norm > 0:
+    if norm > 1e-6:
         return vec / norm
     return vec
 
@@ -43,13 +43,9 @@ class SteeringController:
         self.prev_dir = normalize_vec(self.input_target - self.machine.end_effector_pos[self.axes])
         self.input_target = position
 
-        # direction = position - self.machine.end_effector_pos[self.axes]
-        # dir_norm = np.linalg.norm(direction)
-        # if dir_norm > 0:
-        #     direction = direction / dir_norm
-        # self.curr_dir = direction
-
-        self.transition_frame_idx = 0
+        # Start a transition? Only if we're still currently in motion
+        if np.linalg.norm(self.prev_dir) > 1e-6:
+            self.transition_frame_idx = 0
 
     # Called every frame
     def run(self) -> np.ndarray:
