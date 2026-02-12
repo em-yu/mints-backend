@@ -14,13 +14,20 @@ def clamp_vec_norm(vec, max_norm):
         return max_norm * vec / vec_norm
     else:
         return vec
-
-class SteeringController:
-
+    
+class Controller:
     machine : Machine
+    velocity : float # this one should be bound by machine velocity limits ultimately
+
+    def set_velocity(self, vel):
+        self.velocity = vel
+
+class SteeringController(Controller):
+
+    # machine : Machine
     # output_velocity : np.ndarray
 
-    velocity : float # this one should be bound by machine velocity limits ultimately
+    # velocity : float # this one should be bound by machine velocity limits ultimately
     nb_transition_frames : int
 
     # Internal state
@@ -38,14 +45,14 @@ class SteeringController:
         self.axes = axes
         self.input_target = np.zeros(len(axes), float)
 
-    def set_target(self, position : np.ndarray):
+    def input(self, position : np.ndarray):
+        # Start a transition? Only if we're still currently in motion
+        if np.linalg.norm(self.input_target - self.machine.end_effector_pos[self.axes]) > self.machine.machine_precision:
+            self.transition_frame_idx = 0
+
         # Store previous direction vector (for smooth transition)
         self.prev_dir = normalize_vec(self.input_target - self.machine.end_effector_pos[self.axes])
         self.input_target = position
-
-        # Start a transition? Only if we're still currently in motion
-        if np.linalg.norm(self.prev_dir) > 1e-6:
-            self.transition_frame_idx = 0
 
     # Called every frame
     def run(self) -> np.ndarray:
@@ -65,3 +72,58 @@ class SteeringController:
 
         # self.machine.set_end_effector_position(next_pos)
         return next_vel
+
+class QueuedTargetsController(Controller):
+
+    # machine : Machine
+
+    # velocity : float # this one should be bound by machine velocity limits ultimately
+
+    position_queue : np.ndarray
+    axes = []
+
+    current_target : np.ndarray
+
+    def __init__(self, machine, velocity, axes):
+        self.machine = machine
+        self.velocity = velocity
+        self.axes = axes
+        self.position_queue = np.empty((0, len(axes)), dtype=float)
+        self.current_target = None
+
+    def input(self, position_targets : np.ndarray):
+        self.position_queue = np.row_stack([self.position_queue, position_targets])
+        print(self.position_queue)
+
+    def dequeue_next(self):
+        if len(self.position_queue > 0):
+            self.current_target = self.position_queue[0]
+            self.position_queue = self.position_queue[1:]
+        else:
+            self.current_target = None
+
+    # Called every loop period
+    def run(self) -> np.ndarray:
+        if self.current_target is None:
+            self.dequeue_next()
+            return np.zeros(len(self.axes))
+        # Go towards current target
+        # - did we reach it yet?
+        curr_pos = self.machine.end_effector_pos[self.axes]
+        if np.linalg.norm(self.current_target - curr_pos) < self.machine.machine_precision:
+            self.dequeue_next()
+            return np.zeros(len(self.axes))
+        else:
+            dir_to_target = normalize_vec(self.current_target - curr_pos)
+            next_vel = clamp_vec_norm(self.velocity * dir_to_target, np.linalg.norm(self.current_target - curr_pos))
+            return next_vel
+
+        # # Version where we work in terms of steps/loop
+        # curr_pos = self.machine.end_effector_pos[self.axes]
+        # dir_to_target = normalize_vec(self.current_target - curr_pos)
+        # next_vel = clamp_vec_norm(self.velocity * dir_to_target, np.linalg.norm(self.current_target - curr_pos))
+        
+
+        # if np.linalg.norm(self.current_target - curr_pos) < self.machine.machine_precision:
+        #     self.move_to_next_target()
+        #     return np.zeros(len(self.axes))

@@ -1,6 +1,9 @@
 import numpy as np
+import math
 
 class Machine:
+
+    machine_precision : float
 
     end_effector_pos : np.ndarray
     channels : np.ndarray
@@ -28,6 +31,8 @@ class CoreXYMachine(Machine):
             max_Y,
             max_Z
     ):
+        self.machine_precision = math.sqrt(ratio_A * ratio_B)
+        
         self.transmission_ratio_A = ratio_A
         self.transmission_ratio_B = ratio_B
 
