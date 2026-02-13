@@ -93,7 +93,7 @@ class QueuedTargetsController(Controller):
 
     def input(self, position_targets : np.ndarray):
         self.position_queue = np.row_stack([self.position_queue, position_targets])
-        print(self.position_queue)
+        # print(self.position_queue)
 
     def dequeue_next(self):
         if len(self.position_queue > 0):

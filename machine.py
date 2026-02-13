@@ -24,6 +24,7 @@ class CoreXYMachine(Machine):
             self,
             ratio_A,
             ratio_B,
+            ratio_Z,
             min_X,
             min_Y,
             min_Z,
@@ -35,6 +36,7 @@ class CoreXYMachine(Machine):
         
         self.transmission_ratio_A = ratio_A
         self.transmission_ratio_B = ratio_B
+        self.transmission_ratio_Z = ratio_Z
 
         self.end_effector_pos = np.zeros(3, dtype=float)
         self.channels = np.zeros(3, dtype=float)
@@ -49,6 +51,7 @@ class CoreXYMachine(Machine):
         # kinematics
         dX = 0.5 * (dA_world + dB_world)
         dY = 0.5 * (dA_world - dB_world)
+        dZ *= self.transmission_ratio_Z
         return np.array([dX, dY, dZ])
     
     def inv(self, dX, dY, dZ) -> np.ndarray:
@@ -58,6 +61,7 @@ class CoreXYMachine(Machine):
         # transmission
         dA /= self.transmission_ratio_A
         dB /= self.transmission_ratio_B
+        dZ /= self.transmission_ratio_Z
         return np.array([dA, dB, dZ])
     
     def move(self, delta_channels : np.ndarray):

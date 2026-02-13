@@ -25,6 +25,7 @@ MAX_STEPS_PER_PERIOD = 25 # max of 25k steps / seconds => max of 25 steps per ms
 plotter = CoreXYMachine(
     40/3200,
     40/3200,
+    1/50,
     0, 
     0, 
     0, 
@@ -36,10 +37,12 @@ velocity_mm_per_s = 20
 transition_time_s = 0.1
 nb_transition_frames = int(transition_time_s / LOOP_PERIOD_S)
 velocity = velocity_mm_per_s * LOOP_PERIOD_S # mm / loop period (1ms)
+velocity_z = 10 * LOOP_PERIOD_S
 # velocity = velocity_mm_per_s
 controllers = {}
 controllers["steering"] = SteeringController(plotter, velocity, nb_transition_frames=nb_transition_frames, axes=[0, 1])
 controllers["queued_targets"] = QueuedTargetsController(plotter, velocity, axes=[0, 1])
+controllers["z"] = QueuedTargetsController(plotter, velocity_z, axes=[2])
 controller = controllers["queued_targets"] # default controller
 # MAX_PER_FRAME_DELTA = 10
 
@@ -54,14 +57,6 @@ args = parser.parse_args()
 start_time = time.time()
 
 websocket_connections = set()
-
-# System state objects
-# must be a 1-byte signed int: [-128, 127]
-next_frame_offsets = {
-    'X': 0,
-    'Y': 0,
-    'Z': 0,
-}
 
 
 async def stepdance_receive_next_line(r : asyncio.StreamReader):
@@ -101,7 +96,6 @@ async def ws_handler(websocket):
         # print("ws rcv:", message)
 
         m_data = json.loads(message)
-        print(m_data)
 
         if "controller_id" in m_data and m_data["controller_id"] in controllers:
             print(f"set controller: {m_data['controller_id']}")
@@ -111,6 +105,10 @@ async def ws_handler(websocket):
             steer_target = np.array(m_data["target"])
             controller.input(steer_target)
             # print(steer_target)
+
+        if "target_Z" in m_data:
+            controllers["z"].input(np.array([m_data["target_Z"]]))
+            print(f"set Z = {m_data['target_Z']}")
         
         if "velocity" in m_data:
             controller.set_velocity(m_data["velocity"] * LOOP_PERIOD_S) # velocity comes in as mm/s
@@ -135,7 +133,8 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
 
 
         next_displacement_XY = controller.run() # in mm/loop
-        next_channels_delta_in_period = plotter.inv(next_displacement_XY[0], next_displacement_XY[1], 0) # in steps/loop
+        next_displacement_Z = controllers["z"].run().item()
+        next_channels_delta_in_period = plotter.inv(next_displacement_XY[0], next_displacement_XY[1], next_displacement_Z) # in steps/loop
         # next_channels_delta_in_period = next_channels_delta * LOOP_PERIOD_S # in steps/loop
 
 
