@@ -1,0 +1,162 @@
+import random
+import time
+import json
+import argparse
+import asyncio
+from websockets.asyncio.server import serve, broadcast
+import websockets
+import serial_asyncio
+import numpy as np
+import traceback
+
+
+from machine import CoreXYMachine
+from controller import SteeringController, QueuedTargetsController
+from motion_program import PrePlannedPath, MotionMode
+
+LOOP_PERIOD_S = 0.001
+# This number is determined by the frame rate in Stepdance. We may want to lower it in order to gain better resolution at low velocities?
+MAX_STEPS_PER_PERIOD = 25 # max of 25k steps / seconds => max of 25 steps per ms (loop period)
+# MAX_STEPS_PER_PERIOD = 25000 # max of 25k steps / seconds => max of 25 steps per ms (loop period)
+
+# pocket plotter: 40mm = 3200 steps (1/16 microstepping)
+
+# machine_error = 40/3200 # = 0.0125mm
+
+plotter = CoreXYMachine(
+    40/3200,
+    40/3200,
+    1/50,
+    0, 
+    0, 
+    0, 
+    100, 
+    60, 
+    10)
+
+velocity_mm_per_s = 20
+velocity = velocity_mm_per_s * LOOP_PERIOD_S # mm / loop period (1ms)
+velocity_z = 10 * LOOP_PERIOD_S
+
+active_program = PrePlannedPath(plotter, velocity, axes=[0, 1, 2], mode=MotionMode.ABSOLUTE)
+
+
+parser = argparse.ArgumentParser()
+parser.add_argument(
+     "--no-machine", default=True, help="Run without the machine connected (useful for development without machine access)", action="store_false", dest="run_machine"
+)
+parser.add_argument(
+    "--arduino-port", default="COM4", help="Arduino port"
+)
+
+args = parser.parse_args()
+
+start_time = time.time()
+
+websocket_connections = set()
+
+
+async def stepdance_listener(r : asyncio.StreamReader):
+    while True and r is not None:
+        # print("stepdance loop")
+        next_line = await r.readuntil(b'\n')
+        # do something with that input?
+        # print(f'{time.time() - start_time}s received: {next_line}')
+        # ws_send(next_line)
+
+async def stepdance_send(w : asyncio.StreamWriter, msg : bytes):
+    w.write(msg)
+    # await w.drain()
+    # print(f"{time.time() - start_time} sent {msg}")
+
+def ws_send(msg):
+    broadcast(websocket_connections, msg)
+    
+
+async def ws_handler(websocket):
+    print("run ws_handler")
+    websocket_connections.add(websocket)
+    while True:
+        # print("ws loop")
+        message = await websocket.recv()
+        print("ws rcv:", message)
+
+        m_data = json.loads(message)
+
+        if m_data["event"] == "START_PROGRAM":
+            active_program.start()
+
+        if m_data["event"] == "PAUSE_PROGRAM":
+            active_program.pause()
+
+        if m_data["event"] == "RESUME_PROGRAM":
+            active_program.resume()
+
+        # TODO: make it possible to send data to any motion program, not just the active one (eg pass the ID of the program)
+        if m_data["event"] == "SEND" and "input_data" in m_data:
+            active_program.receive_input(m_data["input_data"])
+
+        # except Exception as e:
+        #     print(f"Unexpected message format: {e}")
+        #     continue
+        
+
+async def wait_fixed_time(prev_exec_time, wait_time):
+    while time.perf_counter() < prev_exec_time + wait_time:
+        pass
+
+async def main_loop_fixed_time(stepdance_writer, period_s):
+    prev_exec_time = time.perf_counter()
+    while True:
+        await asyncio.create_task(wait_fixed_time(prev_exec_time, period_s))
+        prev_exec_time = time.perf_counter()
+
+        # Execute below code every time period_s has elapsed
+        # print("running fixed time loop, time:", time.perf_counter())
+
+        dp = active_program.run()
+        # Inv kinematics => per stepper motion
+        next_channels_delta_in_period = plotter.inv(dp[0], dp[1], dp[2]) # in steps/loop
+        # Encode values as [-128, 127] integers
+        int_delta = np.clip(np.round(128 * next_channels_delta_in_period / MAX_STEPS_PER_PERIOD), -128, 127).astype(int)
+
+        # Send to stepdance through serial
+        if stepdance_writer is not None:
+            bytes_delta = int(int_delta[0]).to_bytes(1, byteorder='big', signed=True) + int(int_delta[1]).to_bytes(1, byteorder='big', signed=True) + int(int_delta[2]).to_bytes(1, byteorder='big', signed=True)
+            await stepdance_send(stepdance_writer, bytes_delta)
+
+        # Apply to virtual machine and update UI
+        rounded_delta = int_delta / 128 * MAX_STEPS_PER_PERIOD
+        plotter.move(rounded_delta)
+        ws_send(json.dumps({"X": plotter.end_effector_pos[0], "Y": plotter.end_effector_pos[1], "Z": plotter.end_effector_pos[2]}))
+
+
+
+
+
+async def main():
+    if args.run_machine:
+        reader, writer = await serial_asyncio.open_serial_connection(url=args.arduino_port, baudrate=115200)
+    else:
+        reader = None
+        writer = None
+
+    ws_server = await serve(ws_handler, "localhost", 8001)
+    print(ws_server)
+
+    # await ws_server.serve_forever()
+
+    await asyncio.gather(
+        asyncio.create_task(ws_server.serve_forever()),
+        asyncio.create_task(stepdance_listener(reader)),
+        asyncio.create_task(main_loop_fixed_time(writer, LOOP_PERIOD_S))
+    )
+
+
+async def open_connection(port):
+    reader, writer = await serial_asyncio.open_serial_connection(url=port, baudrate=115200)
+    return reader, writer
+   
+
+loop = asyncio.get_event_loop()
+loop.run_until_complete(main())

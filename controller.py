@@ -19,6 +19,13 @@ class Controller:
     machine : Machine
     velocity : float # this one should be bound by machine velocity limits ultimately
 
+    def run(self) -> np.ndarray:
+        pass
+
+    def input(self, data):
+        pass
+
+
     def set_velocity(self, vel):
         self.velocity = vel
 
@@ -127,3 +134,39 @@ class QueuedTargetsController(Controller):
         # if np.linalg.norm(self.current_target - curr_pos) < self.machine.machine_precision:
         #     self.move_to_next_target()
         #     return np.zeros(len(self.axes))
+
+
+class GoToController(Controller):
+
+    # machine : Machine
+
+    # velocity : float # this one should be bound by machine velocity limits ultimately
+
+    target : np.ndarray
+    axes = []
+
+    # current_target : np.ndarray
+
+    def __init__(self, machine, velocity, axes):
+        self.machine = machine
+        self.velocity = velocity
+        self.axes = axes
+        self.target = None
+
+    def input(self, target_pos : np.ndarray):
+        self.target = target_pos
+
+    # Called every loop period
+    def run(self) -> np.ndarray:
+        if self.target is None:
+            return np.zeros(len(self.axes))
+        # Go towards current target
+        # - did we reach it yet?
+        curr_pos = self.machine.end_effector_pos[self.axes]
+        if np.linalg.norm(self.target - curr_pos) < self.machine.machine_precision:
+            self.target = None
+            return np.zeros(len(self.axes))
+        else:
+            dir_to_target = normalize_vec(self.target - curr_pos)
+            next_vel = clamp_vec_norm(self.velocity * dir_to_target, np.linalg.norm(self.target - curr_pos))
+            return next_vel

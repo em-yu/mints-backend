@@ -108,7 +108,7 @@ async def ws_handler(websocket):
 
         if "target_Z" in m_data:
             controllers["z"].input(np.array([m_data["target_Z"]]))
-            print(f"set Z = {m_data['target_Z']}")
+            # print(f"set Z = {m_data['target_Z']}")
         
         if "velocity" in m_data:
             controller.set_velocity(m_data["velocity"] * LOOP_PERIOD_S) # velocity comes in as mm/s
