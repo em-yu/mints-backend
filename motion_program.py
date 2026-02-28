@@ -1,11 +1,24 @@
 import numpy as np
 import math
+from enum import Enum
 
 from machine import Machine
 from controller import Controller, GoToController
 
+LOOP_PERIOD_S = 0.001
+# This number is determined by the frame rate in Stepdance. We may want to lower it in order to gain better resolution at low velocities?
+MAX_STEPS_PER_PERIOD = 25 # max of 25k steps / seconds => max of 25 steps per ms (loop period)
 
-class MotionProgramStatus:
+def encode_for_serial(int_delta : np.ndarray):
+
+    bytes_delta = b''
+
+    for d in int_delta:
+        bytes_delta += int(d).to_bytes(1, byteorder='big', signed=True)
+
+    return bytes_delta
+
+class MotionProgramStatus(Enum):
     INACTIVE = 0
     RUNNING = 1
     PAUSING = 2
@@ -13,7 +26,7 @@ class MotionProgramStatus:
     PAUSED = 4
     FINISHED = 5
 
-class MotionMode:
+class MotionMode(Enum):
     ABSOLUTE = 0
     RELATIVE = 1
 
@@ -28,19 +41,49 @@ class MotionProgram:
 
     status = MotionProgramStatus.INACTIVE
 
-    # def __init__(self, name:str, controller:Controller):
-    #     self.name = name
-    #     self.controller = controller
+    latest_commanded_position : np.ndarray
+
+    def __init__(self, name:str, controller:Controller, machine:Machine):
+        self.name = name
+        self.controller = controller
+        self.machine = machine
 
     def receive_input(self, input_data):
         pass
 
-    def start(self, init_state = None):
+    def start(self):
         self.status = MotionProgramStatus.RUNNING
-        if init_state is not None:
-            self.in_state = init_state
 
-    def run(self) -> np.ndarray:
+    def pause(self):
+        self.status = MotionProgramStatus.PAUSING
+        # self.paused_position = self.machine.end_effector_pos[self.axes]
+
+    def resume(self) -> np.ndarray:
+        self.status = MotionProgramStatus.RESUMING
+
+    def run(self) -> bytes:
+        dp = self.controller.run()
+
+        # Inv kinematics => per stepper motion
+        next_channels_delta_in_period = self.machine.inv(dp[0], dp[1], dp[2]) # in steps/loop
+        # Encode values as [-128, 127] integers
+        int_delta = np.clip(np.round(128 * next_channels_delta_in_period / MAX_STEPS_PER_PERIOD), -128, 127).astype(int)
+
+        # Send to stepdance through serial
+        # if stepdance_writer is not None:
+        # bytes_delta = int(int_delta[0]).to_bytes(1, byteorder='big', signed=True) + int(int_delta[1]).to_bytes(1, byteorder='big', signed=True) + int(int_delta[2]).to_bytes(1, byteorder='big', signed=True)
+            # await stepdance_send(stepdance_writer, bytes_delta)
+
+        # Apply to virtual machine and update UI
+        rounded_delta = int_delta / 128 * MAX_STEPS_PER_PERIOD
+        self.machine.move(rounded_delta)
+        
+        # Always store the latest machine state enforced by this motion program
+        self.latest_commanded_position = self.machine.end_effector_pos
+
+        return encode_for_serial(int_delta)
+    
+    def serialize(self):
         pass
 
 
@@ -48,8 +91,6 @@ class PrePlannedPath(MotionProgram):
 
     motion_mode : MotionMode
     path : np.ndarray
-
-    paused_position : np.ndarray
 
     RAISED_PEN_DELTA = 10
 
@@ -60,16 +101,15 @@ class PrePlannedPath(MotionProgram):
                 velocity: float, 
                 axes : list, 
                 mode : MotionMode):
-        self.controller = GoToController(machine, velocity, axes)
-        self.machine = machine
-        self.name = "pre planned path"
+
         self.motion_mode = mode
         self.path = np.empty((0, len(axes)))
 
-    def start(self):
-        super().start()
+        super().__init__("pre planned path", GoToController(machine, velocity, axes), machine)
 
+    def start(self):
         self.t = 0
+        self.controller.input(self.path[0])
 
         # Relative mode: compute global positions based on machine position at start
         if self.motion_mode == MotionMode.RELATIVE:
@@ -77,28 +117,30 @@ class PrePlannedPath(MotionProgram):
             self.path += start_pos
             # From now on we can consider the path positions as absolute coordinates
 
+        super().start()
+        
+
     def pause(self) -> np.ndarray:
-        self.status = MotionProgramStatus.PAUSING
-
-        self.paused_position = self.machine.end_effector_pos[self.axes]
-
         # TODO: this is probably where we may want to execute a "raise pen" command for plotting,
         # or a "retract" filament command for 3D printing => pause and resume are process specific
+        # => is there a way to define it just through a "retraction" vector? Like [0, 0, d] for plotter, [0, 0, d, -e] for cartesian printer
 
         # - queue raise pen command
-        raised_position = np.array([self.paused_position[0], self.paused_position[1], self.paused_position[1] + self.RAISED_PEN_DELTA])
+        raised_position = np.array([self.latest_commanded_position[0], self.latest_commanded_position[1], self.latest_commanded_position[2] + self.RAISED_PEN_DELTA])
         self.controller.input(raised_position)
+
+        super().pause()
 
     def resume(self) -> np.ndarray:
-        self.status = MotionProgramStatus.RESUMING
+        # Queue the motion to go back to paused position + z offset
+        # raised_position = np.array([self.latest_commanded_position[0], self.latest_commanded_position[1], self.latest_commanded_position[1] + self.RAISED_PEN_DELTA])
+        self.controller.input(self.latest_commanded_position)
 
-        # Queue the motion to go at paused position + z offset
-        raised_position = np.array([self.paused_position[0], self.paused_position[1], self.paused_position[1] + self.RAISED_PEN_DELTA])
-        self.controller.input(raised_position)
+        super().resume()
 
     def receive_input(self, input_data):
         if "path_pt" in input_data:
-            self.add_pt(input_data["path_pt"])
+            self.add_point(np.array(input_data["path_pt"]))
 
     def add_point(self, pt):
         # can only add points before the program starts
@@ -107,7 +149,7 @@ class PrePlannedPath(MotionProgram):
             return
         self.path = np.row_stack([self.path, pt])
 
-    def run(self) -> np.ndarray:
+    def run(self) -> bytes:
         # Set new target for controller if we are still working through the path
         if self.controller.target is None:
             if self.status == MotionProgramStatus.RUNNING:
@@ -120,10 +162,17 @@ class PrePlannedPath(MotionProgram):
             elif self.status == MotionProgramStatus.PAUSING:
                 self.status = MotionProgramStatus.PAUSED
             elif self.status == MotionProgramStatus.RESUMING:
-                self.controller.input(self.paused_position) # This one seems potentially process specific too?
-                self.paused_position = None
+                pos_before_pausing = self.latest_commanded_position.copy()
+                pos_before_pausing[2] -= self.RAISED_PEN_DELTA
+                self.controller.input(pos_before_pausing) # This one seems potentially process specific too?
+                # print(self.controller.target)
                 self.status = MotionProgramStatus.RUNNING
+                self.t -= 1
                 # TODO: check that we resume on correct pt idx
 
-        motion_cmd = self.controller.run()
-        return motion_cmd
+        return super().run()
+    
+    def serialize(self):
+        return {
+            "path": self.path.tolist()
+        }

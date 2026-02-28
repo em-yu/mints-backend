@@ -46,7 +46,7 @@ parser.add_argument(
      "--no-machine", default=True, help="Run without the machine connected (useful for development without machine access)", action="store_false", dest="run_machine"
 )
 parser.add_argument(
-    "--arduino-port", default="COM4", help="Arduino port"
+    "--arduino-port", default="/dev/cu.usbmodem161560201", help="Arduino port"
 )
 
 args = parser.parse_args()
@@ -114,21 +114,35 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
         # Execute below code every time period_s has elapsed
         # print("running fixed time loop, time:", time.perf_counter())
 
-        dp = active_program.run()
+        bytes_delta = active_program.run()
         # Inv kinematics => per stepper motion
-        next_channels_delta_in_period = plotter.inv(dp[0], dp[1], dp[2]) # in steps/loop
+        # next_channels_delta_in_period = plotter.inv(dp[0], dp[1], dp[2]) # in steps/loop
         # Encode values as [-128, 127] integers
-        int_delta = np.clip(np.round(128 * next_channels_delta_in_period / MAX_STEPS_PER_PERIOD), -128, 127).astype(int)
+        # int_delta = np.clip(np.round(128 * next_channels_delta_in_period / MAX_STEPS_PER_PERIOD), -128, 127).astype(int)
 
         # Send to stepdance through serial
         if stepdance_writer is not None:
-            bytes_delta = int(int_delta[0]).to_bytes(1, byteorder='big', signed=True) + int(int_delta[1]).to_bytes(1, byteorder='big', signed=True) + int(int_delta[2]).to_bytes(1, byteorder='big', signed=True)
+            # bytes_delta = int(int_delta[0]).to_bytes(1, byteorder='big', signed=True) + int(int_delta[1]).to_bytes(1, byteorder='big', signed=True) + int(int_delta[2]).to_bytes(1, byteorder='big', signed=True)
             await stepdance_send(stepdance_writer, bytes_delta)
 
         # Apply to virtual machine and update UI
-        rounded_delta = int_delta / 128 * MAX_STEPS_PER_PERIOD
-        plotter.move(rounded_delta)
-        ws_send(json.dumps({"X": plotter.end_effector_pos[0], "Y": plotter.end_effector_pos[1], "Z": plotter.end_effector_pos[2]}))
+        # rounded_delta = int_delta / 128 * MAX_STEPS_PER_PERIOD
+        # plotter.move(rounded_delta)
+        ws_send(json.dumps(
+            {
+                "machine":
+                {
+                    "x": plotter.end_effector_pos[0], 
+                    "y": plotter.end_effector_pos[1], 
+                    "z": plotter.end_effector_pos[2],
+                },
+                "program":
+                {
+                    "status": active_program.status.name,
+                    "data": active_program.serialize()
+                }
+            }
+             ))
 
 
 
