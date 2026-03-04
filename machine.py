@@ -8,6 +8,8 @@ class Machine:
     end_effector_pos : np.ndarray
     channels : np.ndarray
 
+    nb_axes : int
+
     up_bounds : np.ndarray
     low_bounds : np.ndarray
 
@@ -44,7 +46,10 @@ class CoreXYMachine(Machine):
         self.up_bounds = np.array([max_X, max_Y, max_Z], dtype=float)
         self.low_bounds = np.array([min_X, min_Y, min_Z], dtype=float)
 
-    def fwd(self, dA, dB, dZ) -> np.ndarray:
+        self.nb_axes = 3
+
+    def fwd(self, dC) -> np.ndarray:
+        dA, dB, dZ = dC
         # transmission
         dA_world = dA * self.transmission_ratio_A
         dB_world = dB * self.transmission_ratio_B
@@ -54,7 +59,8 @@ class CoreXYMachine(Machine):
         dZ *= self.transmission_ratio_Z
         return np.array([dX, dY, dZ])
     
-    def inv(self, dX, dY, dZ) -> np.ndarray:
+    def inv(self, dP) -> np.ndarray:
+        dX, dY, dZ = dP
         # kinematics
         dA = dX + dY
         dB = dX - dY
@@ -66,7 +72,7 @@ class CoreXYMachine(Machine):
     
     def move(self, delta_channels : np.ndarray):
         self.channels = self.channels + delta_channels
-        self.end_effector_pos = self.fwd(self.channels[0], self.channels[1], self.channels[2])
+        self.end_effector_pos = self.fwd(self.channels)
 
     # def set_end_effector_position(self, pos : np.ndarray) -> bool:
     #     if np.any(pos > self.up_bounds) or np.any(pos < self.low_bounds):

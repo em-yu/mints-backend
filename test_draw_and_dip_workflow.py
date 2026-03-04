@@ -12,7 +12,7 @@ import traceback
 
 from machine import CoreXYMachine
 from controller import SteeringController, QueuedTargetsController
-from motion_program import PrePlannedPath, MotionMode
+from motion_program import PrePlannedPath, MotionMode, Jog
 
 LOOP_PERIOD_S = 0.001
 # This number is determined by the frame rate in Stepdance. We may want to lower it in order to gain better resolution at low velocities?
@@ -38,7 +38,12 @@ velocity_mm_per_s = 20
 velocity = velocity_mm_per_s * LOOP_PERIOD_S # mm / loop period (1ms)
 velocity_z = 10 * LOOP_PERIOD_S
 
-active_program = PrePlannedPath(plotter, velocity, axes=[0, 1, 2], mode=MotionMode.ABSOLUTE)
+programs = {
+    "Jog": Jog(plotter, velocity, axes=[0, 1]),
+    "Planned path": PrePlannedPath(plotter, velocity, axes=[0, 1, 2], mode=MotionMode.ABSOLUTE)
+}
+
+active_program = programs["Planned path"]
 
 
 parser = argparse.ArgumentParser()
@@ -74,27 +79,40 @@ def ws_send(msg):
     
 
 async def ws_handler(websocket):
+    global active_program
+
     print("run ws_handler")
     websocket_connections.add(websocket)
     while True:
         # print("ws loop")
         message = await websocket.recv()
-        print("ws rcv:", message)
+        # print("ws rcv:", message)
 
         m_data = json.loads(message)
 
         if m_data["event"] == "START_PROGRAM":
+            print(f"Starting program {active_program.name}")
             active_program.start()
 
         if m_data["event"] == "PAUSE_PROGRAM":
+            print(f"Pausing program {active_program.name}")
             active_program.pause()
 
         if m_data["event"] == "RESUME_PROGRAM":
+            print(f"Resuming program {active_program.name}")
             active_program.resume()
 
         # TODO: make it possible to send data to any motion program, not just the active one (eg pass the ID of the program)
-        if m_data["event"] == "SEND" and "input_data" in m_data:
+        if m_data["event"] == "SET" and "input_data" in m_data:
             active_program.receive_input(m_data["input_data"])
+
+        if m_data["event"] == "SWITCH_PROGRAM" and "input_data" in m_data:
+            if m_data["input_data"] in programs:
+                active_program = programs[m_data["input_data"]]
+                # set other programs to inactive
+                for program_id, program in programs.items():
+                    program.deactivate()
+                print(f"Active program: {active_program.name}")
 
         # except Exception as e:
         #     print(f"Unexpected message format: {e}")

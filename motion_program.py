@@ -3,7 +3,7 @@ import math
 from enum import Enum
 
 from machine import Machine
-from controller import Controller, GoToController
+from controller import Controller, GoToController, MoveController
 
 LOOP_PERIOD_S = 0.001
 # This number is determined by the frame rate in Stepdance. We may want to lower it in order to gain better resolution at low velocities?
@@ -61,11 +61,21 @@ class MotionProgram:
     def resume(self) -> np.ndarray:
         self.status = MotionProgramStatus.RESUMING
 
+    def deactivate(self):
+        self.status = MotionProgramStatus.INACTIVE
+
     def run(self) -> bytes:
+        if (self.status == MotionProgramStatus.PAUSED or self.status == MotionProgramStatus.INACTIVE or self.status == MotionProgramStatus.FINISHED):
+            return b''
+        
         dp = self.controller.run()
 
+        all_axes_dp = np.zeros(self.machine.nb_axes)
+
+        all_axes_dp[self.controller.axes] = dp # assign controlled axes
+
         # Inv kinematics => per stepper motion
-        next_channels_delta_in_period = self.machine.inv(dp[0], dp[1], dp[2]) # in steps/loop
+        next_channels_delta_in_period = self.machine.inv(all_axes_dp) # in steps/loop
         # Encode values as [-128, 127] integers
         int_delta = np.clip(np.round(128 * next_channels_delta_in_period / MAX_STEPS_PER_PERIOD), -128, 127).astype(int)
 
@@ -79,7 +89,7 @@ class MotionProgram:
         self.machine.move(rounded_delta)
         
         # Always store the latest machine state enforced by this motion program
-        self.latest_commanded_position = self.machine.end_effector_pos
+        self.latest_commanded_position = self.machine.end_effector_pos.copy()
 
         return encode_for_serial(int_delta)
     
@@ -135,6 +145,8 @@ class PrePlannedPath(MotionProgram):
         # Queue the motion to go back to paused position + z offset
         # raised_position = np.array([self.latest_commanded_position[0], self.latest_commanded_position[1], self.latest_commanded_position[1] + self.RAISED_PEN_DELTA])
         self.controller.input(self.latest_commanded_position)
+        print("resuming, go to:")
+        print(self.latest_commanded_position)
 
         super().resume()
 
@@ -161,9 +173,13 @@ class PrePlannedPath(MotionProgram):
                     self.status = MotionProgramStatus.FINISHED
             elif self.status == MotionProgramStatus.PAUSING:
                 self.status = MotionProgramStatus.PAUSED
+                print("paused at")
+                print(self.latest_commanded_position)
             elif self.status == MotionProgramStatus.RESUMING:
                 pos_before_pausing = self.latest_commanded_position.copy()
                 pos_before_pausing[2] -= self.RAISED_PEN_DELTA
+                print("then go to")
+                print(pos_before_pausing)
                 self.controller.input(pos_before_pausing) # This one seems potentially process specific too?
                 # print(self.controller.target)
                 self.status = MotionProgramStatus.RUNNING
@@ -175,4 +191,41 @@ class PrePlannedPath(MotionProgram):
     def serialize(self):
         return {
             "path": self.path.tolist()
+        }
+    
+
+
+class Jog(MotionProgram):
+
+    def __init__(self, 
+                machine : Machine, 
+                velocity: float, 
+                axes : list):
+
+        super().__init__("jog", MoveController(machine, velocity, axes=axes), machine)
+
+    def start(self):
+
+        super().start()
+        
+
+    def pause(self) -> np.ndarray:
+
+        super().pause()
+
+    def resume(self) -> np.ndarray:
+
+        super().resume()
+
+    def receive_input(self, input_data):
+        if "direction" in input_data:
+            self.controller.input(np.array(input_data["direction"]))
+
+    def run(self) -> bytes:
+        if self.status == MotionProgramStatus.RUNNING:
+            return super().run()
+    
+    def serialize(self):
+        return {
+            "direction": self.controller.displacement_direction.tolist()
         }

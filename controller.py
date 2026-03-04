@@ -2,9 +2,9 @@ import numpy as np
 
 from machine import Machine
 
-def normalize_vec(vec):
+def normalize_vec(vec, precision=1e-6):
     norm = np.linalg.norm(vec)
-    if norm > 1e-6:
+    if norm > precision:
         return vec / norm
     return vec
 
@@ -18,6 +18,7 @@ def clamp_vec_norm(vec, max_norm):
 class Controller:
     machine : Machine
     velocity : float # this one should be bound by machine velocity limits ultimately
+    axes = []
 
     def run(self) -> np.ndarray:
         pass
@@ -28,6 +29,28 @@ class Controller:
 
     def set_velocity(self, vel):
         self.velocity = vel
+
+
+
+class MoveController(Controller):
+
+    # Internal state
+    displacement_direction: np.ndarray
+
+    def __init__(self, machine, velocity, axes):
+        self.machine = machine
+        self.velocity = velocity
+        self.displacement_direction = np.zeros(len(axes), float)
+        self.axes = axes
+
+    def input(self, direction_vector : np.ndarray):
+        # Store previous direction vector (for smooth transition)
+        self.displacement_direction = normalize_vec(direction_vector, self.machine.machine_precision) * self.velocity
+
+    # Called every frame
+    def run(self) -> np.ndarray:
+        return self.displacement_direction
+    
 
 class SteeringController(Controller):
 
@@ -42,7 +65,6 @@ class SteeringController(Controller):
     prev_dir : np.ndarray = None
     # curr_dir : np.ndarray = None
     transition_frame_idx : int = -1
-    axes = []
 
     def __init__(self, machine, velocity, nb_transition_frames, axes):
         self.machine = machine
@@ -87,7 +109,6 @@ class QueuedTargetsController(Controller):
     # velocity : float # this one should be bound by machine velocity limits ultimately
 
     position_queue : np.ndarray
-    axes = []
 
     current_target : np.ndarray
 
@@ -143,7 +164,6 @@ class GoToController(Controller):
     # velocity : float # this one should be bound by machine velocity limits ultimately
 
     target : np.ndarray
-    axes = []
 
     # current_target : np.ndarray
 

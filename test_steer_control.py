@@ -134,7 +134,7 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
 
         next_displacement_XY = controller.run() # in mm/loop
         next_displacement_Z = controllers["z"].run().item()
-        next_channels_delta_in_period = plotter.inv(next_displacement_XY[0], next_displacement_XY[1], next_displacement_Z) # in steps/loop
+        next_channels_delta_in_period = plotter.inv(np.append(next_displacement_XY, next_displacement_Z)) # in steps/loop
         # next_channels_delta_in_period = next_channels_delta * LOOP_PERIOD_S # in steps/loop
 
 
