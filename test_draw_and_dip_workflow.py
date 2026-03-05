@@ -34,12 +34,11 @@ plotter = CoreXYMachine(
     60, 
     10)
 
-velocity_mm_per_s = 20
+velocity_mm_per_s = 40
 velocity = velocity_mm_per_s * LOOP_PERIOD_S # mm / loop period (1ms)
-velocity_z = 10 * LOOP_PERIOD_S
 
 programs = {
-    "Jog": Jog(plotter, velocity, axes=[0, 1]),
+    "Jog": Jog(plotter, velocity, axes=[0, 1, 2]),
     "Planned path": PrePlannedPath(plotter, velocity, axes=[0, 1, 2], mode=MotionMode.ABSOLUTE)
 }
 

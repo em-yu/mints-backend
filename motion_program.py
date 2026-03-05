@@ -66,7 +66,7 @@ class MotionProgram:
 
     def run(self) -> bytes:
         if (self.status == MotionProgramStatus.PAUSED or self.status == MotionProgramStatus.INACTIVE or self.status == MotionProgramStatus.FINISHED):
-            return b''
+            return encode_for_serial(np.zeros(len(self.machine.channels))) # send zero motion
         
         dp = self.controller.run()
 
@@ -222,8 +222,7 @@ class Jog(MotionProgram):
             self.controller.input(np.array(input_data["direction"]))
 
     def run(self) -> bytes:
-        if self.status == MotionProgramStatus.RUNNING:
-            return super().run()
+        return super().run()
     
     def serialize(self):
         return {
