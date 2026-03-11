@@ -1,0 +1,166 @@
+{
+    "state": {
+        "Z0": {
+            "label": "Pen retract height",
+            "type": "float",
+            "dims": "(1)",
+            "value": null
+        },
+        "Z1": {
+            "label": "Pen draw height",
+            "type": "float",
+            "dims": "(1)",
+            "value": null
+        },
+        "dipPath": {
+            "label": "Path for dipping motion",
+            "type": "float",
+            "dims": "(:, 3)",
+            "value": null
+        },
+        "drawPath": {
+            "label": "Drawing path",
+            "type": "float",
+            "dims": "(:, 3)",
+            "value": null
+        }
+    },
+    "programs": {
+        "setZ": {
+            "label": "Set pen heights",
+            "state": {
+            },
+            "run": {
+                "controller": "JOG",
+                "initParams": {"speed": 10, "axes": [0, 1, 2]}
+            },
+            "actions": {
+                "SET_Z0": {
+                    "trigger": {
+                        "label": "Set pen retract height"
+                    },
+                    "action": {
+                        "type": "SET",
+                        "target": "state.Z0",
+                        "input": "MACHINE.endEffectorPosition.z"
+                    }
+                },
+                "SET_Z1": {
+                    "trigger": {
+                        "label": "Set pen draw height"
+                    },
+                    "action": {
+                        "type": "SET",
+                        "target": "state.Z1",
+                        "input": "MACHINE.endEffectorPosition.z"
+                    }
+                },
+                "SET_dP": {
+                    "trigger": {
+                        "label": "Set machine move direction",
+                        "input": {
+                            "type": "float",
+                            "dims": "(1, 3)"
+                        }
+                    },
+                    "action": {
+                        "type": "CALL",
+                        "func": "this.run.input",
+                        "input": "TRIGGER"
+                    }
+                }
+            }
+        },
+        "setDipPath": {
+            "label": "Set dip path positions",
+            "state": {
+            },
+            "run": {
+                "controller": "JOG",
+                "initParams": {"speed": 10, "axes": [0, 1, 2]}
+            },
+            "actions": {
+                "ADD_PT": {
+                    "trigger": {
+                        "label": "Add current machine position to path"
+                    },
+                    "action": {
+                        "type": "MODIFY",
+                        "target": "state.dipPath",
+                        "input": "MACHINE.endEffectorPosition",
+                        "fn": "APPEND_ROW"
+                    }
+                },
+                "REMOVE_PT": {
+                    "trigger": {
+                        "label": "Remove point from path at index",
+                        "input": {
+                            "type": "int",
+                            "dims": "(1)"
+                        }
+                    },
+                    "action": {
+                        "type": "MODIFY",
+                        "target": "state.dipPath",
+                        "input": "TRIGGER",
+                        "fn": "DELETE_ROW"
+                    }
+                },
+                "SET_dP": {
+                    "trigger": {
+                        "label": "Set machine move direction",
+                        "type": "INPUT",
+                        "input": {
+                            "type": "float",
+                            "dims": "(1, 3)"
+                        }
+                    },
+                    "action": {
+                        "type": "CALL",
+                        "func": "this.run.input",
+                        "input": "TRIGGER"
+                    }
+                }
+            }
+        },
+        "drawPath": {
+            "label": "Draw pre-planned path (SVG)",
+            "state": {
+                "currentPtIdx": {
+                            "type": "int",
+                            "dims": "(1)",
+                            "value": -1,
+                            "onChange": ""
+                        }
+            },
+            "run": {
+                "controller": "GO_TO",
+                "initParams": {"speed": 10, "axes": [0, 1, 2]},
+                "TODO comment": "how can we let this program consume the drawPath variable gradually? is it to be done through a special controller (that takes multiple points) or at the level of the program?"
+            },
+            "actions": {
+                "QUEUE_NEXT_POINT": {
+                    "trigger": {
+                        "label": "Feed the next available path point to the controller",
+                        "type": "CONDITION",
+                        "A": "MACHINE.endEffectorPosition",
+                        "comparator": "equal",
+                        "B": "state.drawPath[this.state.currentPtIdx]"
+                    },
+                    "actions": [
+                        {
+                        "type": "MODIFY",
+                        "target": "this.state.currentPtIdx",
+                        "input": "this.state.currentPtIdx + 1"
+                        },
+                        {
+                        "type": "CALL",
+                        "func": "this.run.input",
+                        "input": "state.drawPath[this.state.currentPtIdx]"
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}

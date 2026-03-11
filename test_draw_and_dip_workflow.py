@@ -12,7 +12,7 @@ import traceback
 
 from machine import CoreXYMachine
 from controller import SteeringController, QueuedTargetsController
-from motion_program import PrePlannedPath, MotionMode, Jog
+from motion_program import PrePlannedPath, MotionMode, Jog, JogAndSave
 
 LOOP_PERIOD_S = 0.001
 # This number is determined by the frame rate in Stepdance. We may want to lower it in order to gain better resolution at low velocities?
@@ -38,7 +38,7 @@ velocity_mm_per_s = 40
 velocity = velocity_mm_per_s * LOOP_PERIOD_S # mm / loop period (1ms)
 
 programs = {
-    "Jog": Jog(plotter, velocity, axes=[0, 1, 2]),
+    "Jog": JogAndSave(plotter, velocity, axes=[0, 1, 2]),
     "Planned path": PrePlannedPath(plotter, velocity, axes=[0, 1, 2], mode=MotionMode.ABSOLUTE)
 }
 

@@ -204,27 +204,51 @@ class Jog(MotionProgram):
 
         super().__init__("jog", MoveController(machine, velocity, axes=axes), machine)
 
-    def start(self):
-
-        super().start()
-        
-
-    def pause(self) -> np.ndarray:
-
-        super().pause()
-
-    def resume(self) -> np.ndarray:
-
-        super().resume()
-
     def receive_input(self, input_data):
-        if "direction" in input_data:
+        if "direction" in input_data and self.status == MotionProgramStatus.RUNNING:
             self.controller.input(np.array(input_data["direction"]))
 
-    def run(self) -> bytes:
-        return super().run()
+    def pause(self) -> np.ndarray:
+        self.status = MotionProgramStatus.PAUSED;
+
+    def resume(self) -> np.ndarray:
+        self.status = MotionProgramStatus.RUNNING;
     
     def serialize(self):
         return {
             "direction": self.controller.displacement_direction.tolist()
+        }
+
+class JogAndSave(MotionProgram):
+
+    out_points : np.ndarray
+
+    def __init__(self, 
+                machine : Machine, 
+                velocity: float, 
+                axes : list):
+        
+        self.out_points = np.empty((0, len(axes)))
+
+        super().__init__("jog_and_save", MoveController(machine, velocity, axes=axes), machine)
+
+    def receive_input(self, input_data):
+        if "direction" in input_data:
+            self.controller.input(np.array(input_data["direction"]))
+        if "event" in input_data and input_data["event"] == "SAVE":
+            self.save_point()
+
+    def save_point(self):
+        self.out_points = np.row_stack([self.out_points, self.machine.end_effector_pos[self.controller.axes]])
+
+    def pause(self) -> np.ndarray:
+        self.status = MotionProgramStatus.PAUSED;
+
+    def resume(self) -> np.ndarray:
+        self.status = MotionProgramStatus.RUNNING;
+    
+    def serialize(self):
+        return {
+            "direction": self.controller.displacement_direction.tolist(),
+            "out_points": self.out_points.tolist()
         }
