@@ -96,6 +96,69 @@ class MotionProgram:
     def serialize(self):
         pass
 
+class ExecutePath(MotionProgram):
+
+    motion_mode : MotionMode
+    path : np.ndarray
+
+    RAISED_PEN_DELTA = 10
+
+    t : float
+
+    def __init__(self, 
+                machine : Machine, 
+                velocity: float, 
+                axes : list, 
+                mode : MotionMode):
+
+        self.motion_mode = mode
+        self.path = np.empty((0, len(axes)))
+
+        super().__init__("pre planned path", GoToController(machine, velocity, axes), machine)
+
+    def start(self):
+        self.t = 0
+        self.controller.input(self.path[0])
+
+        # Relative mode: compute global positions based on machine position at start
+        if self.motion_mode == MotionMode.RELATIVE:
+            start_pos = self.machine.end_effector_pos[self.axes]
+            self.path += start_pos
+            # From now on we can consider the path positions as absolute coordinates
+
+        super().start()
+        
+
+    def pause(self) -> np.ndarray:
+
+        super().pause()
+
+    def resume(self) -> np.ndarray:
+
+        super().resume()
+
+    def receive_input(self, input_data):
+        if "path" in input_data:
+            self.path = np.array(input_data["path"])
+            print(self.path)
+
+    def run(self) -> bytes:
+        # Set new target for controller if we are still working through the path
+        if self.controller.target is None:
+            if self.status == MotionProgramStatus.RUNNING:
+                curr_pt_idx = math.floor(self.t)
+                if curr_pt_idx < len(self.path) - 1:
+                    self.controller.input(self.path[curr_pt_idx + 1])
+                    self.t = curr_pt_idx + 1
+                else:
+                    self.status = MotionProgramStatus.FINISHED
+
+        return super().run()
+    
+    def serialize(self):
+        return {
+            "path": self.path.tolist()
+        }
 
 class PrePlannedPath(MotionProgram):
 
