@@ -55,7 +55,7 @@ class MotionProgram:
         self.status = MotionProgramStatus.RUNNING
 
     def pause(self):
-        self.status = MotionProgramStatus.PAUSING
+        self.status = MotionProgramStatus.PAUSED
         # self.paused_position = self.machine.end_effector_pos[self.axes]
 
     def resume(self) -> np.ndarray:
@@ -103,6 +103,9 @@ class ExecutePath(MotionProgram):
 
     RAISED_PEN_DELTA = 10
 
+    # Convention:
+    # t => i, integer part is the index in the list of the current target point
+    #   => u, float part is the parameter along the segment between p[i-1] and p[i]
     t : float
 
     def __init__(self, 
@@ -113,18 +116,20 @@ class ExecutePath(MotionProgram):
 
         self.motion_mode = mode
         self.path = np.empty((0, len(axes)))
+        self.t = 0
 
         super().__init__("pre planned path", GoToController(machine, velocity, axes), machine)
 
     def start(self):
-        self.t = 0
-        self.controller.input(self.path[0])
-
-        # Relative mode: compute global positions based on machine position at start
-        if self.motion_mode == MotionMode.RELATIVE:
-            start_pos = self.machine.end_effector_pos[self.axes]
-            self.path += start_pos
-            # From now on we can consider the path positions as absolute coordinates
+        # self.t = 0
+        print(self.path)
+        # self.controller.input(self.path[0])
+        # Set the first target based on the t value
+        start_segment_A_idx = math.floor(self.t)
+        start_segment_B_idx = start_segment_A_idx + 1
+        start_u = self.t - start_segment_A_idx
+        start_pt = self.path[start_segment_A_idx] * (1 - start_u) + self.path[start_segment_B_idx] * start_u
+        self.controller.input(start_pt)
 
         super().start()
         
@@ -133,31 +138,48 @@ class ExecutePath(MotionProgram):
 
         super().pause()
 
+        # Clear input path
+        self.path = np.empty((0, self.path.shape[1]))
+
+        # Return the current t so that we can resume at it?
+        # or just preserve it
+
     def resume(self) -> np.ndarray:
 
         super().resume()
 
     def receive_input(self, input_data):
+        print("receive")
         if "path" in input_data:
             self.path = np.array(input_data["path"])
+            # self.t = 0
             print(self.path)
+        if "t" in input_data:
+            self.t = input_data["t"]
+            print(self.t)
+
 
     def run(self) -> bytes:
         # Set new target for controller if we are still working through the path
         if self.controller.target is None:
             if self.status == MotionProgramStatus.RUNNING:
                 curr_pt_idx = math.floor(self.t)
-                if curr_pt_idx < len(self.path) - 1:
-                    self.controller.input(self.path[curr_pt_idx + 1])
-                    self.t = curr_pt_idx + 1
+                if curr_pt_idx < len(self.path):
+                    self.controller.input(self.path[curr_pt_idx])
+                    self.t = curr_pt_idx
                 else:
                     self.status = MotionProgramStatus.FINISHED
+        else:
+            # update t
+            u = self.controller.t
+            self.t = math.floor(self.t) + u
 
         return super().run()
     
     def serialize(self):
         return {
-            "path": self.path.tolist()
+            "path": self.path.tolist(),
+            "t": self.t
         }
 
 class PrePlannedPath(MotionProgram):
@@ -185,10 +207,10 @@ class PrePlannedPath(MotionProgram):
         self.controller.input(self.path[0])
 
         # Relative mode: compute global positions based on machine position at start
-        if self.motion_mode == MotionMode.RELATIVE:
-            start_pos = self.machine.end_effector_pos[self.axes]
-            self.path += start_pos
-            # From now on we can consider the path positions as absolute coordinates
+        # if self.motion_mode == MotionMode.RELATIVE:
+        #     start_pos = self.machine.end_effector_pos[self.axes]
+        #     self.path += start_pos
+        #     # From now on we can consider the path positions as absolute coordinates
 
         super().start()
         

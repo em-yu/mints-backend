@@ -165,6 +165,9 @@ class GoToController(Controller):
 
     target : np.ndarray
 
+    t : float # parameter between 0 and 1 indicating where we're at in the motion
+    motion_length : float
+
     # current_target : np.ndarray
 
     def __init__(self, machine, velocity, axes):
@@ -172,9 +175,12 @@ class GoToController(Controller):
         self.velocity = velocity
         self.axes = axes
         self.target = None
+        self.t = 0
 
     def input(self, target_pos : np.ndarray):
         self.target = target_pos
+        self.t = 0
+        self.motion_length = np.linalg.norm(self.target - self.machine.end_effector_pos[self.axes])
 
     # Called every loop period
     def run(self) -> np.ndarray:
@@ -183,10 +189,17 @@ class GoToController(Controller):
         # Go towards current target
         # - did we reach it yet?
         curr_pos = self.machine.end_effector_pos[self.axes]
-        if np.linalg.norm(self.target - curr_pos) < self.machine.machine_precision:
+
+        # Update t
+        vec_to_target = self.target - curr_pos
+        dist_to_target = np.linalg.norm(vec_to_target)
+        self.t = dist_to_target / self.motion_length if self.motion_length > self.machine.machine_precision else 1
+        if dist_to_target < self.machine.machine_precision:
             self.target = None
+            self.t = 1 # done
+            self.motion_length = None
             return np.zeros(len(self.axes))
         else:
-            dir_to_target = normalize_vec(self.target - curr_pos)
-            next_vel = clamp_vec_norm(self.velocity * dir_to_target, np.linalg.norm(self.target - curr_pos))
+            dir_to_target = normalize_vec(vec_to_target)
+            next_vel = clamp_vec_norm(self.velocity * dir_to_target, dist_to_target)
             return next_vel

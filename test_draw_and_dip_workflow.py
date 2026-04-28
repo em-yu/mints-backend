@@ -4,6 +4,7 @@ import json
 import argparse
 import asyncio
 from websockets.asyncio.server import serve, broadcast
+from websockets.exceptions import ConnectionClosedOK
 import websockets
 import serial_asyncio
 import numpy as np
@@ -42,7 +43,8 @@ programs = {
     "Execute": ExecutePath(plotter, velocity, axes=[0, 1, 2], mode=MotionMode.ABSOLUTE)
 }
 
-active_program = programs["Jog"]
+# active_program = programs["Jog"]
+active_program = None
 
 
 parser = argparse.ArgumentParser()
@@ -84,26 +86,40 @@ async def ws_handler(websocket):
     websocket_connections.add(websocket)
     while True:
         # print("ws loop")
-        message = await websocket.recv()
+        try:
+            message = await websocket.recv()
+        except ConnectionClosedOK:
+            print("Connection with UI closed.")
+            if active_program is not None:
+                active_program.pause()
+                active_program = None
+            # TODO: maybe put in more "reset" logic, like pretend the machine got homed
+            break
+
         # print("ws rcv:", message)
 
         m_data = json.loads(message)
-
+        print("received:")
+        print(m_data)
         if m_data["event"] == "START_PROGRAM":
-            print(f"Starting program {active_program.name}")
-            active_program.start()
+            if active_program is not None:
+                print(f"Starting program {active_program.name}")
+                active_program.start()
 
         if m_data["event"] == "PAUSE_PROGRAM":
-            print(f"Pausing program {active_program.name}")
-            active_program.pause()
+            if active_program is not None:
+                print(f"Pausing program {active_program.name}")
+                active_program.pause()
 
         if m_data["event"] == "RESUME_PROGRAM":
-            print(f"Resuming program {active_program.name}")
-            active_program.resume()
+            if active_program is not None:
+                print(f"Resuming program {active_program.name}")
+                active_program.resume()
 
         # TODO: make it possible to send data to any motion program, not just the active one (eg pass the ID of the program)
         if m_data["event"] == "SET" and "input_data" in m_data:
-            active_program.receive_input(m_data["input_data"])
+            if active_program is not None:
+                active_program.receive_input(m_data["input_data"])
 
         if m_data["event"] == "SWITCH_PROGRAM" and "input_data" in m_data:
             if m_data["input_data"] in programs:
@@ -130,6 +146,10 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
 
         # Execute below code every time period_s has elapsed
         # print("running fixed time loop, time:", time.perf_counter())
+
+        # Do nothing if no program is selected
+        if active_program is None:
+            continue
 
         bytes_delta = active_program.run()
         # Inv kinematics => per stepper motion
