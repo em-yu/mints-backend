@@ -116,21 +116,30 @@ class ExecutePath(MotionProgram):
 
         self.motion_mode = mode
         self.path = np.empty((0, len(axes)))
-        self.t = 0
+        self.t = -1
 
         super().__init__("pre planned path", GoToController(machine, velocity, axes), machine)
 
     def start(self):
         # self.t = 0
-        print(self.path)
+        # print("starting")
+        # print(self.path)
+        # print(self.t)
         # self.controller.input(self.path[0])
         # Set the first target based on the t value
-        start_segment_A_idx = math.floor(self.t)
-        start_segment_B_idx = start_segment_A_idx + 1
-        start_u = self.t - start_segment_A_idx
-        start_pt = self.path[start_segment_A_idx] * (1 - start_u) + self.path[start_segment_B_idx] * start_u
-        self.controller.input(start_pt)
 
+        if self.t > 0 and len(self.path) > 1:
+            start_segment_A_idx = math.floor(self.t)
+            start_segment_B_idx = start_segment_A_idx + 1
+            start_u = self.t - math.floor(self.t)
+            start_pt = self.path[start_segment_A_idx] * (1 - start_u) + self.path[start_segment_B_idx] * start_u
+
+            # this is a bit annoying...
+            self.t -= 1
+        else:
+            start_pt = self.path[0]
+        self.controller.input(start_pt)
+        # print(start_pt)
         super().start()
         
 
@@ -140,6 +149,9 @@ class ExecutePath(MotionProgram):
 
         # Clear input path
         self.path = np.empty((0, self.path.shape[1]))
+        # print("pausing")
+        # print(self.t)
+        # print(self.machine.end_effector_pos)
 
         # Return the current t so that we can resume at it?
         # or just preserve it
@@ -156,23 +168,27 @@ class ExecutePath(MotionProgram):
             print(self.path)
         if "t" in input_data:
             self.t = input_data["t"]
-            print(self.t)
+            print(f"receive t = {self.t}")
+        else:
+            self.t = -1
 
 
     def run(self) -> bytes:
         # Set new target for controller if we are still working through the path
         if self.controller.target is None:
             if self.status == MotionProgramStatus.RUNNING:
-                curr_pt_idx = math.floor(self.t)
-                if curr_pt_idx < len(self.path):
-                    self.controller.input(self.path[curr_pt_idx])
-                    self.t = curr_pt_idx
+                next_pt_idx = math.ceil(self.t) + 1
+                # print(f"curr_pt_idx = {next_pt_idx}")
+                if next_pt_idx < len(self.path):
+                    self.controller.input(self.path[next_pt_idx])
+                    self.t = next_pt_idx - 1
+                    # print(f"t = {self.t}")
                 else:
                     self.status = MotionProgramStatus.FINISHED
         else:
             # update t
             u = self.controller.t
-            self.t = math.floor(self.t) + u
+            self.t = math.floor(self.t) + u # todo: if t below 0 (before first point) clip to 0
 
         return super().run()
     

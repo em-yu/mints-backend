@@ -193,10 +193,10 @@ class GoToController(Controller):
         # Update t
         vec_to_target = self.target - curr_pos
         dist_to_target = np.linalg.norm(vec_to_target)
-        self.t = dist_to_target / self.motion_length if self.motion_length > self.machine.machine_precision else 1
+        self.t = 1 - dist_to_target / self.motion_length if self.motion_length > self.machine.machine_precision else 1
         if dist_to_target < self.machine.machine_precision:
             self.target = None
-            self.t = 1 # done
+            # self.t = 1 # done
             self.motion_length = None
             return np.zeros(len(self.axes))
         else:
