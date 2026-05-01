@@ -13,7 +13,7 @@ import traceback
 
 from machine import CoreXYMachine
 from controller import SteeringController, QueuedTargetsController
-from motion_program import PrePlannedPath, MotionMode, Jog, ExecutePath
+from motion_program import PrePlannedPath, MotionMode, Jog, ExecutePath, GoToTarget
 
 LOOP_PERIOD_S = 0.001
 # This number is determined by the frame rate in Stepdance. We may want to lower it in order to gain better resolution at low velocities?
@@ -40,11 +40,13 @@ velocity = velocity_mm_per_s * LOOP_PERIOD_S # mm / loop period (1ms)
 
 programs = {
     "Jog": Jog(plotter, velocity, axes=[0, 1, 2]),
-    "Execute": ExecutePath(plotter, velocity, axes=[0, 1, 2], mode=MotionMode.ABSOLUTE)
+    "Execute": ExecutePath(plotter, velocity, axes=[0, 1, 2], mode=MotionMode.ABSOLUTE),
+    "GO_TO": GoToTarget(plotter, velocity, axes=[0, 1, 2])
 }
 
 # active_program = programs["Jog"]
 active_program = None
+active_program_ID = None
 
 
 parser = argparse.ArgumentParser()
@@ -81,6 +83,7 @@ def ws_send(msg):
 
 async def ws_handler(websocket):
     global active_program
+    global active_program_ID
 
     print("run ws_handler")
     websocket_connections.add(websocket)
@@ -121,13 +124,23 @@ async def ws_handler(websocket):
             if active_program is not None:
                 active_program.receive_input(m_data["input_data"])
 
-        if m_data["event"] == "SWITCH_PROGRAM" and "input_data" in m_data:
-            if m_data["input_data"] in programs:
-                active_program = programs[m_data["input_data"]]
+        # if m_data["event"] == "SWITCH_PROGRAM" and "input_data" in m_data:
+        #     if m_data["input_data"] in programs:
+        #         active_program = programs[m_data["input_data"]]
+        #         # set other programs to inactive
+        #         for program_id, program in programs.items():
+        #             program.deactivate()
+        #         print(f"Active program: {active_program.name}")
+        if m_data["event"] == "EXECUTE_PROGRAM":
+            if m_data["program_key"] in programs:
+                active_program = programs[m_data["program_key"]]
+                active_program.receive_input(m_data["init_data"])
+                active_program_ID = m_data["action_ID"]
                 # set other programs to inactive
                 for program_id, program in programs.items():
                     program.deactivate()
                 print(f"Active program: {active_program.name}")
+                active_program.start()
 
         # except Exception as e:
         #     print(f"Unexpected message format: {e}")
@@ -176,7 +189,8 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
                 "program":
                 {
                     "status": active_program.status.name,
-                    "data": active_program.serialize()
+                    "data": active_program.serialize(),
+                    "action_ID": active_program_ID
                 }
             }
              ))

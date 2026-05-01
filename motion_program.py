@@ -96,6 +96,71 @@ class MotionProgram:
     def serialize(self):
         pass
 
+class GoToTarget(MotionProgram):
+
+    # motion_mode : MotionMode
+    target : np.ndarray
+
+    t : float
+
+    def __init__(self, 
+                machine : Machine, 
+                velocity: float, 
+                axes : list):
+
+        self.target = None
+        # self.t = 0
+
+        super().__init__("go to target", GoToController(machine, velocity, axes), machine)
+
+    def start(self):
+        if self.target is not None:
+            self.controller.input(self.target)
+        # print(start_pt)
+        super().start()
+        
+
+    def pause(self) -> np.ndarray:
+
+        super().pause()
+
+        # Clear input path
+        # self.target = None
+        # print("pausing")
+        # print(self.t)
+        # print(self.machine.end_effector_pos)
+
+        # Return the current t so that we can resume at it?
+        # or just preserve it
+
+    def resume(self) -> np.ndarray:
+
+        super().resume()
+
+    def receive_input(self, input_data):
+        print("receive")
+        if "target" in input_data:
+            self.target = np.array(input_data["target"])
+
+
+    def run(self) -> bytes:
+        # Set new target for controller if we are still working through the path
+        if self.controller.target is None:
+            # if self.status == MotionProgramStatus.RUNNING:
+            self.status = MotionProgramStatus.FINISHED
+        # else:
+            # update t
+            # u = self.controller.t
+            # self.t = math.floor(self.t) + u # todo: if t below 0 (before first point) clip to 0
+
+        return super().run()
+    
+    def serialize(self):
+        return {
+            "target": self.target.tolist(),
+            "t": self.controller.t
+        }
+
 class ExecutePath(MotionProgram):
 
     motion_mode : MotionMode
