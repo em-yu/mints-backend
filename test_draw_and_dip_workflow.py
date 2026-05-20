@@ -1,4 +1,5 @@
 import random
+import os
 import time
 import json
 import argparse
@@ -104,20 +105,37 @@ async def ws_handler(websocket):
         m_data = json.loads(message)
         print("received:")
         print(m_data)
-        if m_data["event"] == "START_PROGRAM":
-            if active_program is not None:
-                print(f"Starting program {active_program.name}")
-                active_program.start()
+        # if m_data["event"] == "START_PROGRAM":
+        #     if active_program is not None:
+        #         print(f"Starting program {active_program.name}")
+        #         active_program.start()
+
+        if m_data["event"] == "SAVE_APP_DATA":
+            app_data = m_data["data"]
+            file_name = m_data["fileName"]
+            with open(os.path.join("application_data", file_name + ".json"), 'w') as f:
+                json.dump(app_data, f)
+
+        if m_data["event"] == "GET_APP_DATA":
+            file_name = m_data["fileName"]
+            with open(os.path.join("application_data", file_name + ".json"), 'r') as f:
+                app_data = json.load(f)
+            # send it to the UI
+            ws_send(json.dumps({
+                "type": "INIT_APP_DATA",
+                "data": app_data
+            }))
+
 
         if m_data["event"] == "PAUSE_PROGRAM":
             if active_program is not None:
                 print(f"Pausing program {active_program.name}")
                 active_program.pause()
 
-        if m_data["event"] == "RESUME_PROGRAM":
-            if active_program is not None:
-                print(f"Resuming program {active_program.name}")
-                active_program.resume()
+        # if m_data["event"] == "RESUME_PROGRAM":
+        #     if active_program is not None:
+        #         print(f"Resuming program {active_program.name}")
+        #         active_program.resume()
 
         # TODO: make it possible to send data to any motion program, not just the active one (eg pass the ID of the program)
         if m_data["event"] == "SET" and "input_data" in m_data:
@@ -134,7 +152,8 @@ async def ws_handler(websocket):
         if m_data["event"] == "EXECUTE_PROGRAM":
             if m_data["program_key"] in programs:
                 active_program = programs[m_data["program_key"]]
-                active_program.receive_input(m_data["init_data"])
+                if "init_data" in m_data:
+                    active_program.receive_input(m_data["init_data"])
                 active_program_ID = m_data["action_ID"]
                 # set other programs to inactive
                 for program_id, program in programs.items():
@@ -180,20 +199,25 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
         # plotter.move(rounded_delta)
         ws_send(json.dumps(
             {
-                "machine":
+                "type": "UPDATE_MACHINE_STATE",
+                "data":
                 {
-                    "x": plotter.end_effector_pos[0], 
-                    "y": plotter.end_effector_pos[1], 
-                    "z": plotter.end_effector_pos[2],
-                },
-                "program":
-                {
-                    "status": active_program.status.name,
-                    "data": active_program.serialize(),
-                    "action_ID": active_program_ID
+                    "machine":
+                    {
+                        "x": plotter.end_effector_pos[0], 
+                        "y": plotter.end_effector_pos[1], 
+                        "z": plotter.end_effector_pos[2],
+                    },
+                    "program":
+                    {
+                        "status": active_program.status.name,
+                        # "data": active_program.serialize(),
+                        "action_ID": active_program_ID
+                    }
                 }
             }
-             ))
+            
+        ))
 
 
 
