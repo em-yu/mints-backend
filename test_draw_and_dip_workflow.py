@@ -16,12 +16,15 @@ from machine import CoreXYMachine
 from controller import SteeringController, QueuedTargetsController
 from motion_program import PrePlannedPath, MotionMode, Jog, ExecutePath, GoToTarget
 
-LOOP_PERIOD_S = 0.001
+# LOOP_PERIOD_S = 0.001
+LOOP_PERIOD_S = 0.0009
 # This number is determined by the frame rate in Stepdance. We may want to lower it in order to gain better resolution at low velocities?
 MAX_STEPS_PER_PERIOD = 25 # max of 25k steps / seconds => max of 25 steps per ms (loop period)
 # MAX_STEPS_PER_PERIOD = 25000 # max of 25k steps / seconds => max of 25 steps per ms (loop period)
 
 # pocket plotter: 40mm = 3200 steps (1/16 microstepping)
+# axidraw: 25.4mm = 2032 steps
+# => same ratio
 
 # machine_error = 40/3200 # = 0.0125mm
 
@@ -36,7 +39,7 @@ plotter = CoreXYMachine(
     60, 
     10)
 
-velocity_mm_per_s = 40
+velocity_mm_per_s = 50
 velocity = velocity_mm_per_s * LOOP_PERIOD_S # mm / loop period (1ms)
 
 programs = {
@@ -103,8 +106,10 @@ async def ws_handler(websocket):
         # print("ws rcv:", message)
 
         m_data = json.loads(message)
-        print("received:")
-        print(m_data)
+        # Commented out debug log for perf
+        # print("received:")
+        # print(m_data)
+
         # if m_data["event"] == "START_PROGRAM":
         #     if active_program is not None:
         #         print(f"Starting program {active_program.name}")
@@ -158,7 +163,7 @@ async def ws_handler(websocket):
                 # set other programs to inactive
                 for program_id, program in programs.items():
                     program.deactivate()
-                print(f"Active program: {active_program.name}")
+                # print(f"Active program: {active_program.name}")
                 active_program.start()
 
         # except Exception as e:
@@ -174,10 +179,10 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
     prev_exec_time = time.perf_counter()
     while True:
         await asyncio.create_task(wait_fixed_time(prev_exec_time, period_s))
-        prev_exec_time = time.perf_counter()
 
         # Execute below code every time period_s has elapsed
-        # print("running fixed time loop, time:", time.perf_counter())
+        # print("running fixed time loop, delta t:", time.perf_counter() - prev_exec_time)
+        prev_exec_time = time.perf_counter()
 
         # Do nothing if no program is selected
         if active_program is None:

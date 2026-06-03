@@ -138,7 +138,7 @@ class GoToTarget(MotionProgram):
         super().resume()
 
     def receive_input(self, input_data):
-        print("receive")
+        # print("receive")
         if "target" in input_data:
             self.target = np.array(input_data["target"])
 
@@ -226,7 +226,7 @@ class ExecutePath(MotionProgram):
         super().resume()
 
     def receive_input(self, input_data):
-        print("receive")
+        # print("receive")
         if "path" in input_data:
             self.path = np.array(input_data["path"])
             # self.t = 0
