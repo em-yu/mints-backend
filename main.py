@@ -12,9 +12,9 @@ import numpy as np
 import traceback
 
 
-from machine import CoreXYandZ
+from machine import CoreXYandZ, XYZE
 # from controller import SteeringController, QueuedTargetsController
-from controllers import Jog, GoToTarget
+from controllers import Jog, GoToTarget, GoToTargetAndExtrude
 
 # LOOP_PERIOD_S = 0.001
 LOOP_PERIOD_S = 0.0009
@@ -28,10 +28,23 @@ MAX_STEPS_PER_PERIOD = 25 # max of 25k steps / seconds => max of 25 steps per ms
 
 # machine_error = 40/3200 # = 0.0125mm
 
-machine = CoreXYandZ(
-    40/3200,
-    40/3200,
-    1/50)
+# machine = CoreXYandZ(
+#     40/3200,
+#     40/3200,
+#     1/50)
+#     # 0, 
+#     # 0, 
+#     # 0, 
+#     # 100, 
+#     # 60, 
+#     # 10)
+
+machine = XYZE(
+    1/40,
+    1/40,
+    1/1201,
+    2/200
+    )
     # 0, 
     # 0, 
     # 0, 
@@ -39,13 +52,16 @@ machine = CoreXYandZ(
     # 60, 
     # 10)
 
-velocity_mm_per_s = 50
-velocity = velocity_mm_per_s * LOOP_PERIOD_S # mm / loop period (1ms)
+velocity_mm_per_s_xyz = 50
+velocity_mm_per_s_e = 2
+velocity_xyz = velocity_mm_per_s_xyz * LOOP_PERIOD_S # mm / loop period (1ms)
+velocity_e = velocity_mm_per_s_e * LOOP_PERIOD_S # mm / loop period (1ms)
 
 programs = {
     "Jog": Jog(machine, velocity, axes=[0, 1, 2]),
     # "Execute": ExecutePath(plotter, velocity, axes=[0, 1, 2], mode=MotionMode.ABSOLUTE),
-    "GO_TO": GoToTarget(machine, velocity)
+    # "GO_TO": GoToTarget(machine, velocity_xyz)
+    "GO_TO": GoToTargetAndExtrude(machine, velocity_xyz, velocity_e)
 }
 
 # active_program = programs["Jog"]
