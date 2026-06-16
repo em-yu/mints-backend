@@ -119,7 +119,7 @@ class XYZE(Machine):
         dE_world = dE * self.transmission_ratio_E
         return np.array([dX_world, dY_world, dZ_world]) , dE_world
     
-    def inv(self, dP, dE) -> np.ndarray:
+    def inv(self, dP, dE = 0) -> np.ndarray:
         dX, dY, dZ = dP
         # # kinematics
         # dA = dX + dY

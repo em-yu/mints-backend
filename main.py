@@ -58,7 +58,7 @@ velocity_xyz = velocity_mm_per_s_xyz * LOOP_PERIOD_S # mm / loop period (1ms)
 velocity_e = velocity_mm_per_s_e * LOOP_PERIOD_S # mm / loop period (1ms)
 
 programs = {
-    "Jog": Jog(machine, velocity, axes=[0, 1, 2]),
+    "Jog": Jog(machine, velocity_xyz, axes=[0, 1, 2]),
     # "Execute": ExecutePath(plotter, velocity, axes=[0, 1, 2], mode=MotionMode.ABSOLUTE),
     # "GO_TO": GoToTarget(machine, velocity_xyz)
     "GO_TO": GoToTargetAndExtrude(machine, velocity_xyz, velocity_e)

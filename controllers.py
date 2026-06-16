@@ -87,7 +87,7 @@ class Controller:
         controlled_channels_delta_in_period = self.machine.inv(delta_world) # in steps/loop
         # Map to the 4 output channels as specified by controller
         all_channels_delta_in_period = np.zeros(4)
-        all_channels_delta_in_period[self.axes] = controlled_channels_delta_in_period
+        all_channels_delta_in_period[self.axes] = controlled_channels_delta_in_period[self.axes]
         # Encode values as [-128, 127] integers
         int_delta = np.clip(np.round(128 * all_channels_delta_in_period / MAX_STEPS_PER_PERIOD), -128, 127).astype(int)
 
@@ -98,7 +98,7 @@ class Controller:
 
         # Apply to virtual machine and update UI
         rounded_delta = int_delta / 128 * MAX_STEPS_PER_PERIOD
-        self.machine.move(rounded_delta[self.axes])
+        self.machine.move(rounded_delta)
         
         # Always store the latest machine state enforced by this motion program
         # self.latest_commanded_position = self.machine.end_effector_pos.copy()
