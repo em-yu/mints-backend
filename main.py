@@ -13,8 +13,8 @@ import traceback
 
 
 from machine import CoreXYMachine
-from controller import SteeringController, QueuedTargetsController
-from motion_program import PrePlannedPath, MotionMode, Jog, ExecutePath, GoToTarget
+# from controller import SteeringController, QueuedTargetsController
+from controllers import Jog, GoToTarget
 
 # LOOP_PERIOD_S = 0.001
 LOOP_PERIOD_S = 0.0009
@@ -43,9 +43,9 @@ velocity_mm_per_s = 50
 velocity = velocity_mm_per_s * LOOP_PERIOD_S # mm / loop period (1ms)
 
 programs = {
-    "Jog": Jog(plotter, velocity, axes=[0, 1, 2]),
-    "Execute": ExecutePath(plotter, velocity, axes=[0, 1, 2], mode=MotionMode.ABSOLUTE),
-    "GO_TO": GoToTarget(plotter, velocity, axes=[0, 1, 2])
+    "Jog": Jog(plotter, velocity),
+    # "Execute": ExecutePath(plotter, velocity, axes=[0, 1, 2], mode=MotionMode.ABSOLUTE),
+    "GO_TO": GoToTarget(plotter, velocity)
 }
 
 # active_program = programs["Jog"]
@@ -137,23 +137,12 @@ async def ws_handler(websocket):
                 print(f"Pausing program {active_program.name}")
                 active_program.pause()
 
-        # if m_data["event"] == "RESUME_PROGRAM":
-        #     if active_program is not None:
-        #         print(f"Resuming program {active_program.name}")
-        #         active_program.resume()
 
-        # TODO: make it possible to send data to any motion program, not just the active one (eg pass the ID of the program)
         if m_data["event"] == "SET" and "input_data" in m_data:
             if active_program is not None:
                 active_program.receive_input(m_data["input_data"])
 
-        # if m_data["event"] == "SWITCH_PROGRAM" and "input_data" in m_data:
-        #     if m_data["input_data"] in programs:
-        #         active_program = programs[m_data["input_data"]]
-        #         # set other programs to inactive
-        #         for program_id, program in programs.items():
-        #             program.deactivate()
-        #         print(f"Active program: {active_program.name}")
+
         if m_data["event"] == "EXECUTE_PROGRAM":
             if m_data["program_key"] in programs:
                 active_program = programs[m_data["program_key"]]
@@ -216,7 +205,6 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
                     "program":
                     {
                         "status": active_program.status.name,
-                        # "data": active_program.serialize(),
                         "action_ID": active_program_ID
                     }
                 }
