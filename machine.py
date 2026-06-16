@@ -74,6 +74,13 @@ class CoreXYandZ(Machine):
         self.channels = self.channels + delta_channels
         self.end_effector_pos = self.fwd(self.channels)
 
+    def get_position(self):
+        return {
+            'x': self.end_effector_pos[0],
+            'y': self.end_effector_pos[1],
+            'z': self.end_effector_pos[2]
+        }
+
 
 
 class XYZE(Machine):
@@ -119,8 +126,8 @@ class XYZE(Machine):
         dE_world = dE * self.transmission_ratio_E
         return np.array([dX_world, dY_world, dZ_world]) , dE_world
     
-    def inv(self, dP, dE = 0) -> np.ndarray:
-        dX, dY, dZ = dP
+    def inv(self, dP) -> np.ndarray:
+        dX, dY, dZ, dE = dP
         # # kinematics
         # dA = dX + dY
         # dB = dX - dY
@@ -138,3 +145,11 @@ class XYZE(Machine):
     def move(self, delta_channels : np.ndarray):
         self.channels = self.channels + delta_channels
         self.end_effector_pos, self.extruder_pos = self.fwd(self.channels)
+
+    def get_position(self):
+        return {
+            'x': self.end_effector_pos[0],
+            'y': self.end_effector_pos[1],
+            'z': self.end_effector_pos[2],
+            'e': self.extruder_pos,
+        }

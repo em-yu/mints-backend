@@ -84,7 +84,9 @@ class Controller:
         # all_axes_dp[self.controller.axes] = dp # assign controlled axes
 
         # Inv kinematics => per stepper motion
-        controlled_channels_delta_in_period = self.machine.inv(delta_world) # in steps/loop
+        delta_machine = np.zeros(len(self.machine.channels))
+        delta_machine[self.axes] = delta_world
+        controlled_channels_delta_in_period = self.machine.inv(delta_machine) # in steps/loop
         # Map to the 4 output channels as specified by controller
         all_channels_delta_in_period = np.zeros(4)
         all_channels_delta_in_period[self.axes] = controlled_channels_delta_in_period[self.axes]
@@ -201,7 +203,8 @@ class GoToTarget(Controller):
 class GoToTargetAndExtrude(Controller):
 
     # motion_mode : MotionMode
-    target : np.ndarray
+    target_pos : np.ndarray
+    extrusion_factor : float
     velocity : float
     axes = [0, 1, 2, 3]
 
@@ -215,6 +218,7 @@ class GoToTargetAndExtrude(Controller):
                 # axes : list):
 
         self.target_pos = None
+        self.target_E = None
         self.extrusion_factor = 0
         self.velocity = velocity
         # When we send a command where the end-effector does not move but the extrusion is non-zero
@@ -252,10 +256,15 @@ class GoToTargetAndExtrude(Controller):
         # print("receive")
         if "target" in input_data:
             target = np.array(input_data["target"])
-            # Compute the extrusion factor
-            self.target_pos = self.target[[0, 1, 2]]
-            target_E = self.target[3]
-            E_delta = target_E - self.machine.extruder_pos
+            if len(target) == 4:
+                # Compute the extrusion factor
+                self.target_pos = target[[0, 1, 2]]
+                self.target_E = target[3]
+            elif len(target) == 3:
+                self.target_pos = target
+                self.target_E = self.machine.extruder_pos
+            # print(self.target_E)
+            E_delta = self.target_E - self.machine.extruder_pos
             curr_pos = self.machine.end_effector_pos
             initial_distance = np.linalg.norm(self.target_pos - curr_pos)
             if initial_distance > self.machine.machine_precision:
@@ -265,24 +274,27 @@ class GoToTargetAndExtrude(Controller):
                     print("WARNING: requested extrusion for this move is larger than max extrusion velocity, clamping.")
                     self.extrusion_factor = self.max_extrusion_velocity
             else:
-                self.extrusion_factor = self.max_extrusion_velocity
+                if E_delta > 0:
+                    self.extrusion_factor = self.max_extrusion_velocity
+                elif E_delta < 0:
+                    self.extrusion_factor = -self.max_extrusion_velocity
 
 
     def compute_next_frame(self):
-        if self.target is None:
+        if self.target_pos is None and self.extrusion_factor == 0:
             return np.zeros(len(self.machine.end_effector_pos) + 1)
         # Go towards current target
         # - did we reach it yet?
         curr_pos = self.machine.end_effector_pos
         curr_E = self.machine.extruder_pos
 
-        target_pos = self.target[[0, 1, 2]]
-        target_E = self.target[3]
+        # target_pos = self.target[[0, 1, 2]]
+        # target_E = self.target[3]
 
-        vec_to_target = target_pos - curr_pos
+        vec_to_target = self.target_pos - curr_pos
         dist_to_target = np.linalg.norm(vec_to_target)
         # self.t = 1 - dist_to_target / self.motion_length if self.motion_length > self.machine.machine_precision else 1
-        if dist_to_target < self.machine.machine_precision and abs(target_E - curr_E) < self.machine.machine_precision:
+        if dist_to_target < self.machine.machine_precision and abs(self.target_E - curr_E) < self.machine.machine_precision:
             self.target = None
             self.status = ControllerStatus.FINISHED
             self.extrusion_factor = 0
@@ -294,8 +306,8 @@ class GoToTargetAndExtrude(Controller):
             # compute extrusion channel
             next_delta_E = self.extrusion_factor
             # prevent overshooting by clamping
-            if (next_delta_E > 0 and curr_E + next_delta_E > target_E) or (next_delta_E < 0 and curr_E + next_delta_E < target_E):
-                next_delta_E = target_E - curr_E
+            if (next_delta_E > 0 and curr_E + next_delta_E > self.target_E) or (next_delta_E < 0 and curr_E + next_delta_E < self.target_E):
+                next_delta_E = self.target_E - curr_E
 
             return np.append(next_vel, next_delta_E)
         

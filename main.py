@@ -16,8 +16,8 @@ from machine import CoreXYandZ, XYZE
 # from controller import SteeringController, QueuedTargetsController
 from controllers import Jog, GoToTarget, GoToTargetAndExtrude
 
-# LOOP_PERIOD_S = 0.001
-LOOP_PERIOD_S = 0.0009
+LOOP_PERIOD_S = 0.001
+# LOOP_PERIOD_S = 0.0009
 # This number is determined by the frame rate in Stepdance. We may want to lower it in order to gain better resolution at low velocities?
 MAX_STEPS_PER_PERIOD = 25 # max of 25k steps / seconds => max of 25 steps per ms (loop period)
 # MAX_STEPS_PER_PERIOD = 25000 # max of 25k steps / seconds => max of 25 steps per ms (loop period)
@@ -40,9 +40,9 @@ MAX_STEPS_PER_PERIOD = 25 # max of 25k steps / seconds => max of 25 steps per ms
 #     # 10)
 
 machine = XYZE(
-    1/40,
-    1/40,
-    1/1201,
+    1/80,
+    1/80,
+    1/400,
     2/200
     )
     # 0, 
@@ -52,13 +52,13 @@ machine = XYZE(
     # 60, 
     # 10)
 
-velocity_mm_per_s_xyz = 50
-velocity_mm_per_s_e = 2
+velocity_mm_per_s_xyz = 10
+velocity_mm_per_s_e = 1
 velocity_xyz = velocity_mm_per_s_xyz * LOOP_PERIOD_S # mm / loop period (1ms)
 velocity_e = velocity_mm_per_s_e * LOOP_PERIOD_S # mm / loop period (1ms)
 
 programs = {
-    "Jog": Jog(machine, velocity_xyz, axes=[0, 1, 2]),
+    "Jog": Jog(machine, velocity_xyz, axes=[0, 1, 2, 3]),
     # "Execute": ExecutePath(plotter, velocity, axes=[0, 1, 2], mode=MotionMode.ABSOLUTE),
     # "GO_TO": GoToTarget(machine, velocity_xyz)
     "GO_TO": GoToTargetAndExtrude(machine, velocity_xyz, velocity_e)
@@ -213,13 +213,13 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
                 "type": "UPDATE_MACHINE_STATE",
                 "data":
                 {
-                    "machine":
-                    {
-                        "x": machine.end_effector_pos[0], 
-                        "y": machine.end_effector_pos[1], 
-                        "z": machine.end_effector_pos[2],
-                        # "e": machine.end_effector_pos[3],
-                    },
+                    "machine": machine.get_position(),
+                    # {
+                    #     "x": machine.end_effector_pos[0], 
+                    #     "y": machine.end_effector_pos[1], 
+                    #     "z": machine.end_effector_pos[2],
+                    #     # "e": machine.end_effector_pos[3],
+                    # },
                     "program":
                     {
                         "status": active_program.status.name,
