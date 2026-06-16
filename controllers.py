@@ -52,7 +52,7 @@ class Controller:
 
     status = ControllerStatus.INACTIVE
 
-    latest_commanded_position : np.ndarray
+    # latest_commanded_position : np.ndarray
 
     def __init__(self, name:str, machine:Machine):
         self.name = name
@@ -79,16 +79,17 @@ class Controller:
         if (self.status == ControllerStatus.PAUSED or self.status == ControllerStatus.INACTIVE or self.status == ControllerStatus.FINISHED):
             return encode_for_serial(np.zeros(len(self.machine.channels))) # send zero motion
         
-        delta_end_effector = self.compute_next_frame()
-
-        # all_axes_dp = np.zeros(self.machine.nb_axes)
+        delta_world = self.compute_next_frame()
 
         # all_axes_dp[self.controller.axes] = dp # assign controlled axes
 
         # Inv kinematics => per stepper motion
-        next_channels_delta_in_period = self.machine.inv(delta_end_effector) # in steps/loop
+        controlled_channels_delta_in_period = self.machine.inv(delta_world) # in steps/loop
+        # Map to the 4 output channels as specified by controller
+        all_channels_delta_in_period = np.zeros(4)
+        all_channels_delta_in_period[self.axes] = controlled_channels_delta_in_period
         # Encode values as [-128, 127] integers
-        int_delta = np.clip(np.round(128 * next_channels_delta_in_period / MAX_STEPS_PER_PERIOD), -128, 127).astype(int)
+        int_delta = np.clip(np.round(128 * all_channels_delta_in_period / MAX_STEPS_PER_PERIOD), -128, 127).astype(int)
 
         # Send to stepdance through serial
         # if stepdance_writer is not None:
@@ -97,10 +98,10 @@ class Controller:
 
         # Apply to virtual machine and update UI
         rounded_delta = int_delta / 128 * MAX_STEPS_PER_PERIOD
-        self.machine.move(rounded_delta)
+        self.machine.move(rounded_delta[self.axes])
         
         # Always store the latest machine state enforced by this motion program
-        self.latest_commanded_position = self.machine.end_effector_pos.copy()
+        # self.latest_commanded_position = self.machine.end_effector_pos.copy()
 
         return encode_for_serial(int_delta)
     
@@ -112,8 +113,9 @@ class GoToTarget(Controller):
     # motion_mode : MotionMode
     target : np.ndarray
     velocity : float
+    axes = [0, 1, 2]
 
-    t : float
+    # t : float
 
     def __init__(self, 
                 machine : Machine, 
@@ -162,7 +164,6 @@ class GoToTarget(Controller):
         # - did we reach it yet?
         curr_pos = self.machine.end_effector_pos
 
-        # Update t
         vec_to_target = self.target - curr_pos
         dist_to_target = np.linalg.norm(vec_to_target)
         # self.t = 1 - dist_to_target / self.motion_length if self.motion_length > self.machine.machine_precision else 1
@@ -197,17 +198,120 @@ class GoToTarget(Controller):
     #         "t": self.controller.t
     #     }
 
+class GoToTargetAndExtrude(Controller):
+
+    # motion_mode : MotionMode
+    target : np.ndarray
+    velocity : float
+    axes = [0, 1, 2, 3]
+
+    # t : float
+
+    def __init__(self, 
+                machine : Machine, 
+                velocity: float,
+                max_extrusion_velocity: float
+                ):
+                # axes : list):
+
+        self.target_pos = None
+        self.extrusion_factor = 0
+        self.velocity = velocity
+        # When we send a command where the end-effector does not move but the extrusion is non-zero
+        # then we move the extruder at this specified max velocity
+        self.max_extrusion_velocity = max_extrusion_velocity
+        # self.t = 0
+
+        super().__init__("go to target + extrude", machine)
+
+    # def start(self):
+    #     if self.target is not None:
+    #         self.controller.input(self.target)
+    #     # print(start_pt)
+    #     super().start()
+        
+
+    # def pause(self) -> np.ndarray:
+
+    #     super().pause()
+
+        # Clear input path
+        # self.target = None
+        # print("pausing")
+        # print(self.t)
+        # print(self.machine.end_effector_pos)
+
+        # Return the current t so that we can resume at it?
+        # or just preserve it
+
+    # def resume(self) -> np.ndarray:
+
+    #     super().resume()
+
+    def receive_input(self, input_data):
+        # print("receive")
+        if "target" in input_data:
+            target = np.array(input_data["target"])
+            # Compute the extrusion factor
+            self.target_pos = self.target[[0, 1, 2]]
+            target_E = self.target[3]
+            E_delta = target_E - self.machine.extruder_pos
+            curr_pos = self.machine.end_effector_pos
+            initial_distance = np.linalg.norm(self.target_pos - curr_pos)
+            if initial_distance > self.machine.machine_precision:
+                self.extrusion_factor = E_delta / initial_distance
+                # Clamp: warning, this could cause 
+                if self.extrusion_factor > self.max_extrusion_velocity:
+                    print("WARNING: requested extrusion for this move is larger than max extrusion velocity, clamping.")
+                    self.extrusion_factor = self.max_extrusion_velocity
+            else:
+                self.extrusion_factor = self.max_extrusion_velocity
+
+
+    def compute_next_frame(self):
+        if self.target is None:
+            return np.zeros(len(self.machine.end_effector_pos) + 1)
+        # Go towards current target
+        # - did we reach it yet?
+        curr_pos = self.machine.end_effector_pos
+        curr_E = self.machine.extruder_pos
+
+        target_pos = self.target[[0, 1, 2]]
+        target_E = self.target[3]
+
+        vec_to_target = target_pos - curr_pos
+        dist_to_target = np.linalg.norm(vec_to_target)
+        # self.t = 1 - dist_to_target / self.motion_length if self.motion_length > self.machine.machine_precision else 1
+        if dist_to_target < self.machine.machine_precision and abs(target_E - curr_E) < self.machine.machine_precision:
+            self.target = None
+            self.status = ControllerStatus.FINISHED
+            self.extrusion_factor = 0
+            # self.motion_length = None
+            return np.zeros(len(self.machine.end_effector_pos) + 1)
+        else:
+            dir_to_target = normalize_vec(vec_to_target)
+            next_vel = clamp_vec_norm(self.velocity * dir_to_target, dist_to_target)
+            # compute extrusion channel
+            next_delta_E = self.extrusion_factor
+            # prevent overshooting by clamping
+            if (next_delta_E > 0 and curr_E + next_delta_E > target_E) or (next_delta_E < 0 and curr_E + next_delta_E < target_E):
+                next_delta_E = target_E - curr_E
+
+            return np.append(next_vel, next_delta_E)
+        
+
 
 
 class Jog(Controller):
 
     def __init__(self, 
                 machine : Machine, 
-                velocity: float): 
-                # axes : list):
+                velocity: float, 
+                axes : list):
 
         self.velocity = velocity
-        self.displacement = np.zeros(len(machine.channels))
+        self.displacement = np.zeros(len(axes))
+        self.axes = axes
         super().__init__("jog", machine)
 
     def receive_input(self, input_data):

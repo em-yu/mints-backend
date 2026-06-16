@@ -12,7 +12,7 @@ import numpy as np
 import traceback
 
 
-from machine import CoreXYMachine
+from machine import CoreXYandZ
 # from controller import SteeringController, QueuedTargetsController
 from controllers import Jog, GoToTarget
 
@@ -28,24 +28,24 @@ MAX_STEPS_PER_PERIOD = 25 # max of 25k steps / seconds => max of 25 steps per ms
 
 # machine_error = 40/3200 # = 0.0125mm
 
-plotter = CoreXYMachine(
+machine = CoreXYandZ(
     40/3200,
     40/3200,
-    1/50,
-    0, 
-    0, 
-    0, 
-    100, 
-    60, 
-    10)
+    1/50)
+    # 0, 
+    # 0, 
+    # 0, 
+    # 100, 
+    # 60, 
+    # 10)
 
 velocity_mm_per_s = 50
 velocity = velocity_mm_per_s * LOOP_PERIOD_S # mm / loop period (1ms)
 
 programs = {
-    "Jog": Jog(plotter, velocity),
+    "Jog": Jog(machine, velocity, axes=[0, 1, 2]),
     # "Execute": ExecutePath(plotter, velocity, axes=[0, 1, 2], mode=MotionMode.ABSOLUTE),
-    "GO_TO": GoToTarget(plotter, velocity)
+    "GO_TO": GoToTarget(machine, velocity)
 }
 
 # active_program = programs["Jog"]
@@ -146,14 +146,15 @@ async def ws_handler(websocket):
         if m_data["event"] == "EXECUTE_PROGRAM":
             if m_data["program_key"] in programs:
                 active_program = programs[m_data["program_key"]]
-                if "init_data" in m_data:
-                    active_program.receive_input(m_data["init_data"])
-                active_program_ID = m_data["action_ID"]
+
                 # set other programs to inactive
                 for program_id, program in programs.items():
                     program.deactivate()
                 # print(f"Active program: {active_program.name}")
                 active_program.start()
+                if "init_data" in m_data:
+                    active_program.receive_input(m_data["init_data"])
+                active_program_ID = m_data["action_ID"]
 
         # except Exception as e:
         #     print(f"Unexpected message format: {e}")
@@ -198,9 +199,10 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
                 {
                     "machine":
                     {
-                        "x": plotter.end_effector_pos[0], 
-                        "y": plotter.end_effector_pos[1], 
-                        "z": plotter.end_effector_pos[2],
+                        "x": machine.end_effector_pos[0], 
+                        "y": machine.end_effector_pos[1], 
+                        "z": machine.end_effector_pos[2],
+                        # "e": machine.end_effector_pos[3],
                     },
                     "program":
                     {

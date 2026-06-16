@@ -8,10 +8,10 @@ class Machine:
     end_effector_pos : np.ndarray
     channels : np.ndarray
 
-    nb_axes : int
+    # nb_axes : int
 
-    up_bounds : np.ndarray
-    low_bounds : np.ndarray
+    # up_bounds : np.ndarray
+    # low_bounds : np.ndarray
 
     # def get_end_effector_pos(self):
         # return self.end_effector_pos
@@ -20,19 +20,19 @@ class Machine:
         # Unimplemented in base class
         # return False
 
-class CoreXYMachine(Machine):
+class CoreXYandZ(Machine):
 
     def __init__(
             self,
             ratio_A,
             ratio_B,
             ratio_Z,
-            min_X,
-            min_Y,
-            min_Z,
-            max_X,
-            max_Y,
-            max_Z
+            # min_X,
+            # min_Y,
+            # min_Z,
+            # max_X,
+            # max_Y,
+            # max_Z
     ):
         self.machine_precision = math.sqrt(ratio_A * ratio_B)
         
@@ -43,10 +43,10 @@ class CoreXYMachine(Machine):
         self.end_effector_pos = np.zeros(3, dtype=float)
         self.channels = np.zeros(3, dtype=float)
 
-        self.up_bounds = np.array([max_X, max_Y, max_Z], dtype=float)
-        self.low_bounds = np.array([min_X, min_Y, min_Z], dtype=float)
+        # self.up_bounds = np.array([max_X, max_Y, max_Z], dtype=float)
+        # self.low_bounds = np.array([min_X, min_Y, min_Z], dtype=float)
 
-        self.nb_axes = 3
+        # self.nb_axes = 3
 
     def fwd(self, dC) -> np.ndarray:
         dA, dB, dZ = dC
@@ -74,16 +74,67 @@ class CoreXYMachine(Machine):
         self.channels = self.channels + delta_channels
         self.end_effector_pos = self.fwd(self.channels)
 
-    # def set_end_effector_position(self, pos : np.ndarray) -> bool:
-    #     if np.any(pos > self.up_bounds) or np.any(pos < self.low_bounds):
-    #         return False
+
+
+class XYZE(Machine):
+
+    def __init__(
+            self,
+            ratio_X,
+            ratio_Y,
+            ratio_Z,
+            ratio_E
+            # min_X,
+            # min_Y,
+            # min_Z,
+            # max_X,
+            # max_Y,
+            # max_Z
+    ):
+        self.machine_precision = math.sqrt(ratio_X * ratio_Y)
         
-    #     self.end_effector_pos = pos
+        self.transmission_ratio_X = ratio_X
+        self.transmission_ratio_Y = ratio_Y
+        self.transmission_ratio_Z = ratio_Z
+        self.transmission_ratio_E = ratio_E
 
-    #     # IK
-    #     self.channels[0] = pos[0] + pos[1]
-    #     self.channels[1] = pos[0] - pos[1]
+        self.end_effector_pos = np.zeros(3, dtype=float)
+        self.extruder_pos = 0
+        self.channels = np.zeros(4, dtype=float)
 
-    #     self.channels[2] = pos[2]
+        # self.up_bounds = np.array([max_X, max_Y, max_Z], dtype=float)
+        # self.low_bounds = np.array([min_X, min_Y, min_Z], dtype=float)
 
-    #     return True
+        # self.nb_axes = 3
+
+    def fwd(self, dC) -> np.ndarray:
+        dX, dY, dZ, dE = dC
+        # transmission
+        # dA_world = dA * self.transmission_ratio_A
+        # dB_world = dB * self.transmission_ratio_B
+        # kinematics
+        dX_world = dX * self.transmission_ratio_X
+        dY_world = dY * self.transmission_ratio_Y
+        dZ_world = dZ * self.transmission_ratio_Z
+        dE_world = dE * self.transmission_ratio_E
+        return np.array([dX_world, dY_world, dZ_world]) , dE_world
+    
+    def inv(self, dP, dE) -> np.ndarray:
+        dX, dY, dZ = dP
+        # # kinematics
+        # dA = dX + dY
+        # dB = dX - dY
+        # # transmission
+        # dA /= self.transmission_ratio_A
+        # dB /= self.transmission_ratio_B
+        # dZ /= self.transmission_ratio_Z
+        return np.array([
+            dX / self.transmission_ratio_X,
+            dY / self.transmission_ratio_Y,
+            dZ / self.transmission_ratio_Z,
+            dE / self.transmission_ratio_E,
+            ])
+    
+    def move(self, delta_channels : np.ndarray):
+        self.channels = self.channels + delta_channels
+        self.end_effector_pos, self.extruder_pos = self.fwd(self.channels)
