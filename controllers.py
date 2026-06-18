@@ -302,13 +302,22 @@ class GoToTargetAndExtrude(Controller):
             # self.motion_length = None
             return np.zeros(len(self.machine.end_effector_pos) + 1)
         else:
-            dir_to_target = normalize_vec(vec_to_target)
-            next_vel = clamp_vec_norm(self.velocity * dir_to_target, dist_to_target)
+            # print(f"remaining xyz dist = {dist_to_target}, remaining e dist = {abs(self.target_E - curr_E)}")
+            if dist_to_target > self.machine.machine_precision:
+                dir_to_target = normalize_vec(vec_to_target)
+                next_vel = clamp_vec_norm(self.velocity * dir_to_target, dist_to_target)
+            else:
+                next_vel = np.zeros(len(self.machine.end_effector_pos))
             # compute extrusion channel
-            next_delta_E = self.extrusion_factor
-            # prevent overshooting by clamping
-            if (next_delta_E > 0 and curr_E + next_delta_E > self.target_E) or (next_delta_E < 0 and curr_E + next_delta_E < self.target_E):
-                next_delta_E = self.target_E - curr_E
+            if abs(self.target_E - curr_E) > self.machine.machine_precision:
+                next_delta_E = self.extrusion_factor
+                # prevent overshooting by clamping
+                if (next_delta_E > 0 and curr_E + next_delta_E > self.target_E) or (next_delta_E < 0 and curr_E + next_delta_E < self.target_E):
+                    next_delta_E = self.target_E - curr_E
+                    # print("clamping")
+                # print(next_delta_E)
+            else:
+                next_delta_E = 0
 
             return np.append(next_vel, next_delta_E)
         

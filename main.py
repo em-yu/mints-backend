@@ -52,7 +52,7 @@ machine = XYZE(
     # 60, 
     # 10)
 
-velocity_mm_per_s_xyz = 10
+velocity_mm_per_s_xyz = 20
 velocity_mm_per_s_e = 5
 velocity_xyz = velocity_mm_per_s_xyz * LOOP_PERIOD_S # mm / loop period (1ms)
 velocity_e = velocity_mm_per_s_e * LOOP_PERIOD_S # mm / loop period (1ms)
@@ -179,6 +179,9 @@ async def ws_handler(websocket):
         if m_data["event"] == "EXECUTE_PROGRAM":
             if m_data["program_key"] in programs:
                 active_program = programs[m_data["program_key"]]
+
+                # print("received:")
+                # print(m_data)
 
                 # set other programs to inactive
                 for program_id, program in programs.items():
