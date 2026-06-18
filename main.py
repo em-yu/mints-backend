@@ -53,7 +53,7 @@ machine = XYZE(
     # 10)
 
 velocity_mm_per_s_xyz = 10
-velocity_mm_per_s_e = 1
+velocity_mm_per_s_e = 5
 velocity_xyz = velocity_mm_per_s_xyz * LOOP_PERIOD_S # mm / loop period (1ms)
 velocity_e = velocity_mm_per_s_e * LOOP_PERIOD_S # mm / loop period (1ms)
 
@@ -100,13 +100,30 @@ async def stepdance_send(w : asyncio.StreamWriter, msg : bytes):
 def ws_send(msg):
     broadcast(websocket_connections, msg)
     
+def ws_update_program_state():
+    program_state = {}
+    program_state["machine"] = machine.get_position()
+    if active_program is not None:
+        program_state["program"] = {
+            "status": active_program.status.name,
+            "action_ID": active_program_ID
+        }
+    ws_send(json.dumps(
+            {
+                "type": "UPDATE_MACHINE_STATE",
+                "data": program_state
+            }
+            
+        ))
 
 async def ws_handler(websocket):
     global active_program
     global active_program_ID
 
-    print("run ws_handler")
+    print("init websocket connection")
     websocket_connections.add(websocket)
+    ws_update_program_state()
+
     while True:
         # print("ws loop")
         try:
@@ -208,27 +225,22 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
         # Apply to virtual machine and update UI
         # rounded_delta = int_delta / 128 * MAX_STEPS_PER_PERIOD
         # plotter.move(rounded_delta)
-        ws_send(json.dumps(
-            {
-                "type": "UPDATE_MACHINE_STATE",
-                "data":
-                {
-                    "machine": machine.get_position(),
-                    # {
-                    #     "x": machine.end_effector_pos[0], 
-                    #     "y": machine.end_effector_pos[1], 
-                    #     "z": machine.end_effector_pos[2],
-                    #     # "e": machine.end_effector_pos[3],
-                    # },
-                    "program":
-                    {
-                        "status": active_program.status.name,
-                        "action_ID": active_program_ID
-                    }
-                }
-            }
+        ws_update_program_state()
+        # ws_send(json.dumps(
+        #     {
+        #         "type": "UPDATE_MACHINE_STATE",
+        #         "data":
+        #         {
+        #             "machine": machine.get_position(),
+        #             "program":
+        #             {
+        #                 "status": active_program.status.name,
+        #                 "action_ID": active_program_ID
+        #             }
+        #         }
+        #     }
             
-        ))
+        # ))
 
 
 

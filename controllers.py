@@ -268,7 +268,8 @@ class GoToTargetAndExtrude(Controller):
             curr_pos = self.machine.end_effector_pos
             initial_distance = np.linalg.norm(self.target_pos - curr_pos)
             if initial_distance > self.machine.machine_precision:
-                self.extrusion_factor = E_delta / initial_distance
+                self.extrusion_factor = E_delta * self.velocity / initial_distance
+                # print(E_delta, self.extrusion_factor)
                 # Clamp: warning, this could cause 
                 if self.extrusion_factor > self.max_extrusion_velocity:
                     print("WARNING: requested extrusion for this move is larger than max extrusion velocity, clamping.")
