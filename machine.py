@@ -36,6 +36,7 @@ class CoreXYandZ(Machine):
             # max_Z
     ):
         self.machine_precision = math.sqrt(ratio_A * ratio_B)
+        self.machine_precision_per_axis = np.abs(np.array([ratio_A, ratio_B, ratio_Z]))
         
         self.transmission_ratio_A = ratio_A
         self.transmission_ratio_B = ratio_B
@@ -104,14 +105,15 @@ class XYZE(Machine):
             # max_Z
     ):
         self.machine_precision = math.sqrt(ratio_X * ratio_Y)
+        self.machine_precision_per_axis = np.abs(np.array([ratio_X, ratio_Y, ratio_Z, ratio_E]))
         
         self.transmission_ratio_X = ratio_X
         self.transmission_ratio_Y = ratio_Y
         self.transmission_ratio_Z = ratio_Z
         self.transmission_ratio_E = ratio_E
 
-        self.end_effector_pos = np.zeros(3, dtype=float)
-        self.extruder_pos = 0
+        self.end_effector_pos = np.zeros(4, dtype=float)
+        # self.extruder_pos = 0
         self.channels = np.zeros(4, dtype=float)
 
         self.channels_velocity = np.zeros(4, dtype=float)
@@ -153,13 +155,13 @@ class XYZE(Machine):
         self.channels_velocity = delta_channels
         self.channels = self.channels + delta_channels
         xyze = self.fwd(self.channels)
-        self.end_effector_pos = xyze[[0, 1, 2]]
-        self.extruder_pos = xyze[3]
+        self.end_effector_pos = xyze
+        # self.extruder_pos = xyze[3]
 
     def get_position(self):
         return {
             'x': self.end_effector_pos[0],
             'y': self.end_effector_pos[1],
             'z': self.end_effector_pos[2],
-            'e': self.extruder_pos,
+            'e': self.end_effector_pos[3],
         }

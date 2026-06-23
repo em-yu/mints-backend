@@ -14,7 +14,7 @@ import traceback
 
 from machine import CoreXYandZ, XYZE
 # from controller import SteeringController, QueuedTargetsController
-from controllers import Jog, GoToTarget, GoToTargetAndExtrude
+from controllers import Jog, GoToTarget
 
 LOOP_PERIOD_S = 0.001
 # LOOP_PERIOD_S = 0.0009
@@ -39,6 +39,14 @@ MAX_STEPS_PER_PERIOD = 25 # max of 25k steps / seconds => max of 25 steps per ms
 #     # 60, 
 #     # 10)
 
+# velocity_mm_per_s_xyz = 30
+# velocity_xyz = velocity_mm_per_s_xyz * LOOP_PERIOD_S # mm / loop period (1ms)
+
+# programs = {
+#     "Jog": Jog(machine, velocity_xyz, axes=[0, 1, 2]),
+#     "GO_TO": GoToTarget(machine, velocity_xyz, axes=[0, 1, 2])
+# }
+
 # Drip machine (ender)
 # machine = XYZE(
 #     1/80,
@@ -62,16 +70,13 @@ machine = XYZE(
 # velocity_mm_per_s_e = 5
 
 # Potterbot:
-velocity_mm_per_s_xyz = 40
-# velocity_mm_per_s_e = 60
+velocity_mm_per_s_xyz = 30
 velocity_xyz = velocity_mm_per_s_xyz * LOOP_PERIOD_S # mm / loop period (1ms)
 # velocity_e = velocity_mm_per_s_e * LOOP_PERIOD_S # mm / loop period (1ms)
 
 programs = {
     "Jog": Jog(machine, velocity_xyz, axes=[0, 1, 2, 3]),
-    # "Execute": ExecutePath(plotter, velocity, axes=[0, 1, 2], mode=MotionMode.ABSOLUTE),
-    # "GO_TO": GoToTarget(machine, velocity_xyz)
-    "GO_TO": GoToTargetAndExtrude(machine, velocity_xyz)
+    "GO_TO": GoToTarget(machine, velocity_xyz, axes=[0, 1, 2, 3])
 }
 
 # active_program = programs["Jog"]
