@@ -91,6 +91,9 @@ parser.add_argument(
 parser.add_argument(
     "--arduino-port", default="/dev/cu.usbmodem161560201", help="Arduino port"
 )
+parser.add_argument(
+    "--config", default="potterbot.json", help="Machine config file"
+)
 
 args = parser.parse_args()
 
