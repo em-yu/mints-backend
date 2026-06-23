@@ -7,6 +7,7 @@ class Machine:
 
     end_effector_pos : np.ndarray
     channels : np.ndarray
+    channels_velocity : np.ndarray
 
     # nb_axes : int
 
@@ -43,6 +44,9 @@ class CoreXYandZ(Machine):
         self.end_effector_pos = np.zeros(3, dtype=float)
         self.channels = np.zeros(3, dtype=float)
 
+        self.channels_velocity = np.zeros(4, dtype=float)
+
+
         # self.up_bounds = np.array([max_X, max_Y, max_Z], dtype=float)
         # self.low_bounds = np.array([min_X, min_Y, min_Z], dtype=float)
 
@@ -71,6 +75,7 @@ class CoreXYandZ(Machine):
         return np.array([dA, dB, dZ])
     
     def move(self, delta_channels : np.ndarray):
+        self.channels_velocity = delta_channels
         self.channels = self.channels + delta_channels
         self.end_effector_pos = self.fwd(self.channels)
 
@@ -109,6 +114,8 @@ class XYZE(Machine):
         self.extruder_pos = 0
         self.channels = np.zeros(4, dtype=float)
 
+        self.channels_velocity = np.zeros(4, dtype=float)
+
         # self.up_bounds = np.array([max_X, max_Y, max_Z], dtype=float)
         # self.low_bounds = np.array([min_X, min_Y, min_Z], dtype=float)
 
@@ -124,7 +131,7 @@ class XYZE(Machine):
         dY_world = dY * self.transmission_ratio_Y
         dZ_world = dZ * self.transmission_ratio_Z
         dE_world = dE * self.transmission_ratio_E
-        return np.array([dX_world, dY_world, dZ_world]) , dE_world
+        return np.array([dX_world, dY_world, dZ_world, dE_world])
     
     def inv(self, dP) -> np.ndarray:
         dX, dY, dZ, dE = dP
@@ -143,8 +150,11 @@ class XYZE(Machine):
             ])
     
     def move(self, delta_channels : np.ndarray):
+        self.channels_velocity = delta_channels
         self.channels = self.channels + delta_channels
-        self.end_effector_pos, self.extruder_pos = self.fwd(self.channels)
+        xyze = self.fwd(self.channels)
+        self.end_effector_pos = xyze[[0, 1, 2]]
+        self.extruder_pos = xyze[3]
 
     def get_position(self):
         return {
