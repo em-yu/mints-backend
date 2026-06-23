@@ -25,6 +25,23 @@ def clamp_vec_norm(vec, max_norm):
         return vec
     
 
+def clamp_vec_for_machine_axes(machine, vec):
+    vel_limits = np.abs(machine.fwd(np.repeat(MAX_STEPS_PER_PERIOD, repeats = len(vec))))
+    # print("velocity limit:", vel_limits)
+    clamping_multipliers_per_dim = np.zeros(len(vec))
+    non_zero_axes = np.abs(vec) > machine.machine_precision_per_axis
+    clamping_multipliers_per_dim[non_zero_axes] = np.abs(vec[non_zero_axes]) / vel_limits[non_zero_axes]
+
+    clamping_multiplier = np.max(clamping_multipliers_per_dim)
+
+    if clamping_multiplier > 1:
+        print(f"clamped velocity by {clamping_multiplier} because of axis {np.argmax(clamping_multipliers_per_dim)}")
+    
+        return vec / clamping_multiplier
+    
+    else:
+        return vec
+
 def encode_for_serial(int_delta : np.ndarray):
 
     bytes_delta = b''
@@ -89,7 +106,6 @@ class Controller:
 
         # Encode values as [-128, 127] integers
         int_delta = np.clip(np.round(128 * all_channels_delta_in_period / MAX_STEPS_PER_PERIOD), -128, 127).astype(int)
-        # print(int_delta)
 
         # Apply to virtual machine and update UI
         rounded_delta = int_delta / 128 * MAX_STEPS_PER_PERIOD
@@ -160,21 +176,7 @@ class GoToTarget(Controller):
             next_vel = self.velocity * dir_to_target
 
             # make sure we're not blowing velocity limit of any axis
-            vel_limits = np.abs(self.machine.fwd(np.repeat(MAX_STEPS_PER_PERIOD, repeats = len(next_vel))))
-            # print("velocity limit:", vel_limits)
-            clamping_multipliers_per_dim = np.zeros(len(next_vel))
-            non_zero_axes = np.abs(next_vel) > self.machine.machine_precision_per_axis
-            clamping_multipliers_per_dim[non_zero_axes] = np.abs(next_vel[non_zero_axes]) / vel_limits[non_zero_axes]
-
-            clamping_multiplier = np.max(clamping_multipliers_per_dim)
-
-            if clamping_multiplier > 1:
-                print(f"clamped velocity by {clamping_multiplier} because of axis {np.argmax(clamping_multipliers_per_dim)}")
-            
-                next_vel /= clamping_multiplier
-                # print(next_vel)
-
-            # next_vel = clamp_vec_norm(next_vel, dist_to_target)
+            next_vel = clamp_vec_for_machine_axes(self.machine, next_vel)
 
             # Clamp each axis to be exact if needed
             for axis in range(len(self.axes)):
@@ -203,7 +205,10 @@ class Jog(Controller):
     def receive_input(self, input_data):
         if "direction" in input_data and self.status == ControllerStatus.RUNNING:
             # self.controller.input(np.array(input_data["direction"]))
-            self.displacement = self.velocity * normalize_vec(np.array(input_data["direction"]), self.machine.machine_precision)
+            target_displacement = self.velocity * normalize_vec(np.array(input_data["direction"]), self.machine.machine_precision)
+
+            # make sure we're not blowing velocity limit of any axis
+            self.displacement = clamp_vec_for_machine_axes(self.machine, target_displacement)
 
     def pause(self) -> np.ndarray:
         self.status = ControllerStatus.PAUSED;

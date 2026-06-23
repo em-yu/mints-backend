@@ -62,7 +62,7 @@ machine = XYZE(
     # 1/1000,
     -1/1201,
     1/8.75
-    # 1/40
+    # 1/5000
     )
 
 # Ender:
@@ -70,7 +70,8 @@ machine = XYZE(
 # velocity_mm_per_s_e = 5
 
 # Potterbot:
-velocity_mm_per_s_xyz = 30
+velocity_mm_per_s_xyz = 10
+# velocity_mm_per_s_e = 0.1
 velocity_xyz = velocity_mm_per_s_xyz * LOOP_PERIOD_S # mm / loop period (1ms)
 # velocity_e = velocity_mm_per_s_e * LOOP_PERIOD_S # mm / loop period (1ms)
 
