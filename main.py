@@ -14,7 +14,7 @@ import traceback
 
 from machine import CoreXYandZ, XYZE
 # from controller import SteeringController, QueuedTargetsController
-from controllers import Jog, GoToTarget
+from controllers import Jog, GoToTarget, encode_for_serial
 
 LOOP_PERIOD_S = 0.001
 # LOOP_PERIOD_S = 0.0009
@@ -237,6 +237,7 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
         # int_delta = np.clip(np.round(128 * next_channels_delta_in_period / MAX_STEPS_PER_PERIOD), -128, 127).astype(int)
 
         # Send to stepdance through serial
+        # only if we are connected to the machine
         if stepdance_writer is not None:
             # bytes_delta = int(int_delta[0]).to_bytes(1, byteorder='big', signed=True) + int(int_delta[1]).to_bytes(1, byteorder='big', signed=True) + int(int_delta[2]).to_bytes(1, byteorder='big', signed=True)
             await stepdance_send(stepdance_writer, bytes_delta)
@@ -268,6 +269,24 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
 async def main():
     if args.run_machine:
         reader, writer = await serial_asyncio.open_serial_connection(url=args.arduino_port, baudrate=115200)
+
+        print(f"Attempted serial connection on port {args.arduino_port}")
+        print("Sending handshake ping...")
+        print("If this hangs, we are NOT talking to the machine!")
+        await stepdance_send(writer, encode_for_serial([0, 0, 0, 0], flag = 0))
+        try:
+            # Sets a strict 2-second time limit for the block
+            next_line = await asyncio.wait_for(reader.readuntil(b'\n'), timeout=5.0)
+            if next_line.decode("utf-8").strip() == "HELLO":
+                print("Received handshake back from Stepdance!")
+            else:
+                print("Received wrong response: " + next_line.decode("utf-8"))
+                print("Will not be talking to machine!!!")
+                reader = None
+                writer = None
+        except TimeoutError:
+            print("The operation timed out and was cancelled!")
+
     else:
         reader = None
         writer = None
@@ -282,11 +301,6 @@ async def main():
         asyncio.create_task(stepdance_listener(reader)),
         asyncio.create_task(main_loop_fixed_time(writer, LOOP_PERIOD_S))
     )
-
-
-async def open_connection(port):
-    reader, writer = await serial_asyncio.open_serial_connection(url=port, baudrate=115200)
-    return reader, writer
    
 
 loop = asyncio.get_event_loop()
