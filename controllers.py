@@ -10,6 +10,8 @@ LOOP_PERIOD_S = 0.001
 #  this one must match the value in Stepdance library generators.cpp
 MAX_STEPS_PER_PERIOD = 5 # max of 25k steps / seconds => max of 25 steps per ms (loop period)
 
+NUM_EXPECTED_CHANNELS = 4
+
 
 def normalize_vec(vec, precision=1e-6):
     norm = np.linalg.norm(vec)
@@ -42,12 +44,19 @@ def clamp_vec_for_machine_axes(machine, vec):
     else:
         return vec
 
-def encode_for_serial(int_delta : np.ndarray):
+def encode_for_serial(int_delta : np.ndarray, flag : int = 1):
 
     bytes_delta = b''
 
-    for d in int_delta:
-        bytes_delta += int(d).to_bytes(1, byteorder='big', signed=True)
+    bytes_delta += flag.to_bytes(1, byteorder='big', signed=True)
+
+    # for d in int_delta:
+    for c in range(NUM_EXPECTED_CHANNELS):
+        if c < len(int_delta):
+            d = int(int_delta[c])
+        else:
+            d = 0
+        bytes_delta += d.to_bytes(1, byteorder='big', signed=True)
 
     return bytes_delta
 
