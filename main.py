@@ -22,67 +22,60 @@ LOOP_PERIOD_S = 0.001
 MAX_STEPS_PER_PERIOD = 25 # max of 25k steps / seconds => max of 25 steps per ms (loop period)
 # MAX_STEPS_PER_PERIOD = 25000 # max of 25k steps / seconds => max of 25 steps per ms (loop period)
 
-# pocket plotter: 40mm = 3200 steps (1/16 microstepping)
-# axidraw: 25.4mm = 2032 steps
-# => same ratio
+KINEMATICS = {cls.__name__: cls for cls in (XYZE, CoreXYandZ)}
 
-# machine_error = 40/3200 # = 0.0125mm
+def load_machine(path):
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    ratios = [num / den for num, den in (a["ratio"] for a in data["axes"])]
+    kind = data["kinematics"]
+    try:
+        cls = KINEMATICS[kind]
+    except KeyError:
+        raise ValueError(
+            f"unknown kinematics {kind!r}; known: {', '.join(KINEMATICS)}"
+        ) from None
+    return cls(*ratios), ratios
 
-# machine = CoreXYandZ(
-#     40/3200,
-#     40/3200,
-#     1/50)
-#     # 0, 
-#     # 0, 
-#     # 0, 
-#     # 100, 
-#     # 60, 
-#     # 10)
+# ---- CLI ----
+parser = argparse.ArgumentParser()
+parser.add_argument(
+    "--no-machine", default=True,
+    help="Run without the machine connected (useful for development without machine access)",
+    action="store_false", dest="run_machine",
+)
+parser.add_argument(
+    "--arduino-port", default="/dev/cu.usbmodem161560201", help="Arduino port"
+)
+parser.add_argument(
+    "--config", default="potterbot.json", help="Machine config file"
+)
+args = parser.parse_args()
 
-# velocity_mm_per_s_xyz = 30
-# velocity_xyz = velocity_mm_per_s_xyz * LOOP_PERIOD_S # mm / loop period (1ms)
+# ---- build machine from config
+try:
+    machine, ratios = load_machine(args.config)
+except FileNotFoundError:
+    parser.error(f"config file not found: {args.config}")
+except json.JSONDecodeError as e:
+    parser.error(f"{args.config} is not valid JSON: {e}")
+except (KeyError, ValueError) as e:
+    parser.error(f"{args.config}: {e}")
+except TypeError as e:
+    parser.error(f"{args.config}: wrong axis count for this kinematics — {e}")
 
-# programs = {
-#     "Jog": Jog(machine, velocity_xyz, axes=[0, 1, 2]),
-#     "GO_TO": GoToTarget(machine, velocity_xyz, axes=[0, 1, 2])
-# }
-
-# Drip machine (ender)
-# machine = XYZE(
-#     1/80,
-#     1/80,
-#     1/400,
-#     2/200
-#     )
-
-# Potterbot
-machine = XYZE(
-    1/40,
-    1/40,
-    # 1/1000,
-    -1/1201,
-    1/8.75
-    # 1/40
-    )
-
-# Ender:
-# velocity_mm_per_s_xyz = 20
-# velocity_mm_per_s_e = 5
-
-# Potterbot:
+# ---- programs ----
 velocity_mm_per_s_xyz = 30
-velocity_xyz = velocity_mm_per_s_xyz * LOOP_PERIOD_S # mm / loop period (1ms)
-# velocity_e = velocity_mm_per_s_e * LOOP_PERIOD_S # mm / loop period (1ms)
+velocity_xyz = velocity_mm_per_s_xyz * LOOP_PERIOD_S  # mm / loop period (1ms)
 
+axes = list(range(len(ratios)))
 programs = {
-    "Jog": Jog(machine, velocity_xyz, axes=[0, 1, 2, 3]),
-    "GO_TO": GoToTarget(machine, velocity_xyz, axes=[0, 1, 2, 3])
+    "Jog":   Jog(machine, velocity_xyz, axes=axes),
+    "GO_TO": GoToTarget(machine, velocity_xyz, axes=axes),
 }
 
-# active_program = programs["Jog"]
 active_program = None
 active_program_ID = None
-
 
 parser = argparse.ArgumentParser()
 parser.add_argument(
