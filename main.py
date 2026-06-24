@@ -24,8 +24,8 @@ MAX_STEPS_PER_PERIOD = 25 # max of 25k steps / seconds => max of 25 steps per ms
 
 KINEMATICS = {cls.__name__: cls for cls in (XYZE, CoreXYandZ)}
 
-def load_machine(path):
-    with open(path, encoding="utf-8") as f:
+def load_machine(filename):
+    with open(os.path.join("configs", filename + ".json"), encoding="utf-8") as f:
         data = json.load(f)
     ratios = [num / den for num, den in (a["ratio"] for a in data["axes"])]
     kind = data["kinematics"]
@@ -48,7 +48,7 @@ parser.add_argument(
     "--arduino-port", default="/dev/cu.usbmodem161560201", help="Arduino port"
 )
 parser.add_argument(
-    "--config", default="potterbot.json", help="Machine config file"
+    "--config", default="potterbot", help="Machine config file"
 )
 args = parser.parse_args()
 
