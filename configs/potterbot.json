@@ -1,8 +1,8 @@
 {
   "kinematics": "XYZE",
   "axes": [
-    {"name": "X", "ratio": [1, 40]},
-    {"name": "Y", "ratio": [1, 40]},
+    {"name": "X", "ratio": [-1, 40]},
+    {"name": "Y", "ratio": [-1, 40]},
     {"name": "Z", "ratio": [-1, 1201]},
     {"name": "E", "ratio": [1, 8.75]}
   ]

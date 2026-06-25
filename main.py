@@ -65,7 +65,7 @@ except TypeError as e:
     parser.error(f"{args.config}: wrong axis count for this kinematics — {e}")
 
 # ---- programs ----
-velocity_mm_per_s_xyz = 30
+velocity_mm_per_s_xyz = 20
 velocity_xyz = velocity_mm_per_s_xyz * LOOP_PERIOD_S  # mm / loop period (1ms)
 
 axes = list(range(len(ratios)))
