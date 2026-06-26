@@ -8,7 +8,12 @@ from machine import Machine
 LOOP_PERIOD_S = 0.001
 # This number is determined by the frame rate in Stepdance. We may want to lower it in order to gain better resolution at low velocities?
 #  this one must match the value in Stepdance library generators.cpp
-MAX_STEPS_PER_PERIOD = 5 # max of 25k steps / seconds => max of 25 steps per ms (loop period)
+MAX_STEPS_PER_PERIOD = 25 # max of 25k steps / seconds => max of 25 steps per ms (loop period)
+# EY: I added a per-channel control of resolution to have the freedom to handle cases where
+# some axes are expected to move really slow relative to others (eg extruder and Z of potterbot compared to X and Y)
+# In the end I don't really need this for the potterbot example but the feature is still available
+# These values have to match values in Stepdance generators.hpp (ie, we need to reupload Arduino sketch if changed)
+MAX_STEPS_PER_PERIOD_PER_CHANNEL = np.array([5, 5, 5, 5])
 
 NUM_EXPECTED_CHANNELS = 4
 
@@ -28,8 +33,13 @@ def clamp_vec_norm(vec, max_norm):
     
 
 def clamp_vec_for_machine_axes(machine, vec):
-    vel_limits = np.abs(machine.fwd(np.repeat(MAX_STEPS_PER_PERIOD, repeats = len(vec))))
+    # TODO: fix for 3 axes machines
+    throughput_vel_limits = np.abs(machine.fwd(MAX_STEPS_PER_PERIOD_PER_CHANNEL))
+    mechanical_vel_limits = machine.per_axis_velocity_limits
+    vel_limits = np.minimum(throughput_vel_limits, mechanical_vel_limits)
     # print("velocity limit:", vel_limits)
+    # print("mech limit:", mechanical_vel_limits)
+    # print("throughput limit:", throughput_vel_limits)
     clamping_multipliers_per_dim = np.zeros(len(vec))
     non_zero_axes = np.abs(vec) > machine.machine_precision_per_axis
     clamping_multipliers_per_dim[non_zero_axes] = np.abs(vec[non_zero_axes]) / vel_limits[non_zero_axes]
@@ -37,8 +47,8 @@ def clamp_vec_for_machine_axes(machine, vec):
     clamping_multiplier = np.max(clamping_multipliers_per_dim)
 
     if clamping_multiplier > 1:
-        print(f"clamped velocity by {clamping_multiplier} because of axis {np.argmax(clamping_multipliers_per_dim)}")
-    
+        # print(f"clamped velocity by {clamping_multiplier} because of axis {np.argmax(clamping_multipliers_per_dim)}")
+        # print(vec / clamping_multiplier)
         return vec / clamping_multiplier
     
     else:
@@ -114,10 +124,12 @@ class Controller:
         all_channels_delta_in_period[self.axes] = controlled_channels_delta_in_period[self.axes]
 
         # Encode values as [-128, 127] integers
-        int_delta = np.clip(np.round(128 * all_channels_delta_in_period / MAX_STEPS_PER_PERIOD), -128, 127).astype(int)
+        int_delta = np.clip(np.round(128 * all_channels_delta_in_period / MAX_STEPS_PER_PERIOD_PER_CHANNEL), -128, 127).astype(int)
+        # if np.any(int_delta != 0):
+        #     print(int_delta)
 
         # Apply to virtual machine and update UI
-        rounded_delta = int_delta / 128 * MAX_STEPS_PER_PERIOD
+        rounded_delta = int_delta / 128 * MAX_STEPS_PER_PERIOD_PER_CHANNEL
         self.machine.move(rounded_delta)
 
         return encode_for_serial(int_delta)
@@ -177,7 +189,7 @@ class GoToTarget(Controller):
             return np.zeros(len(self.machine.end_effector_pos))
         else:
             # only use 3D euclidean end-effector motion for computing the velocity target
-            norm_3d = np.linalg.norm(vec_to_target[:3])
+            norm_3d = np.linalg.norm(vec_to_target)
             if norm_3d > 1e-6:
                 dir_to_target = vec_to_target / norm_3d
             else:

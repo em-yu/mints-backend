@@ -29,13 +29,22 @@ def load_machine(filename):
         data = json.load(f)
     ratios = [num / den for num, den in (a["ratio"] for a in data["axes"])]
     kind = data["kinematics"]
+    velocity = data["targetVelocity"] * LOOP_PERIOD_S
+    per_axes_vel_limit = np.array([ax["velocityMax"] for ax in data["axes"]]) * LOOP_PERIOD_S
     try:
         cls = KINEMATICS[kind]
     except KeyError:
         raise ValueError(
             f"unknown kinematics {kind!r}; known: {', '.join(KINEMATICS)}"
         ) from None
-    return cls(*ratios), ratios
+    machine = cls(*ratios, per_axes_vel_limit)
+    axes = list(range(len(ratios)))
+    programs = {
+        "Jog":   Jog(machine, velocity, axes=axes),
+        "GO_TO": GoToTarget(machine, velocity, axes=axes),
+    }
+
+    return machine, programs
 
 # ---- CLI ----
 parser = argparse.ArgumentParser()
@@ -54,7 +63,7 @@ args = parser.parse_args()
 
 # ---- build machine from config
 try:
-    machine, ratios = load_machine(args.config)
+    machine, programs = load_machine(args.config)
 except FileNotFoundError:
     parser.error(f"config file not found: {args.config}")
 except json.JSONDecodeError as e:
@@ -65,14 +74,14 @@ except TypeError as e:
     parser.error(f"{args.config}: wrong axis count for this kinematics — {e}")
 
 # ---- programs ----
-velocity_mm_per_s_xyz = 20
-velocity_xyz = velocity_mm_per_s_xyz * LOOP_PERIOD_S  # mm / loop period (1ms)
+# velocity_mm_per_s_xyz = 0.02
+# velocity_xyz = velocity_mm_per_s_xyz * LOOP_PERIOD_S  # mm / loop period (1ms)
 
-axes = list(range(len(ratios)))
-programs = {
-    "Jog":   Jog(machine, velocity_xyz, axes=axes),
-    "GO_TO": GoToTarget(machine, velocity_xyz, axes=axes),
-}
+# axes = list(range(len(ratios)))
+# programs = {
+#     "Jog":   Jog(machine, velocity_xyz, axes=axes),
+#     "GO_TO": GoToTarget(machine, velocity_xyz, axes=axes),
+# }
 
 active_program = None
 active_program_ID = None

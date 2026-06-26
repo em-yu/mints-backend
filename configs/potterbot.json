@@ -1,9 +1,10 @@
 {
   "kinematics": "XYZE",
   "axes": [
-    {"name": "X", "ratio": [-1, 40]},
-    {"name": "Y", "ratio": [-1, 40]},
-    {"name": "Z", "ratio": [-1, 1201]},
-    {"name": "E", "ratio": [1, 8.75]}
-  ]
+    {"name": "X", "ratio": [-1, 40], "velocityMax": 50},
+    {"name": "Y", "ratio": [-1, 40], "velocityMax": 50},
+    {"name": "Z", "ratio": [-1, 1201], "velocityMax": 2},
+    {"name": "E", "ratio": [1, 12963], "velocityMax": 0.05}
+  ],
+  "targetVelocity": 20
 }

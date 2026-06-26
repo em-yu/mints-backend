@@ -9,6 +9,8 @@ class Machine:
     channels : np.ndarray
     channels_velocity : np.ndarray
 
+    per_axis_velocity_limits : np.ndarray
+
     # nb_axes : int
 
     # up_bounds : np.ndarray
@@ -28,15 +30,11 @@ class CoreXYandZ(Machine):
             ratio_A,
             ratio_B,
             ratio_Z,
-            # min_X,
-            # min_Y,
-            # min_Z,
-            # max_X,
-            # max_Y,
-            # max_Z
+            vel_limits
     ):
         self.machine_precision = math.sqrt(ratio_A * ratio_B)
         self.machine_precision_per_axis = np.abs(np.array([ratio_A, ratio_B, ratio_Z]))
+        self.per_axis_velocity_limits = vel_limits
         
         self.transmission_ratio_A = ratio_A
         self.transmission_ratio_B = ratio_B
@@ -96,7 +94,8 @@ class XYZE(Machine):
             ratio_X,
             ratio_Y,
             ratio_Z,
-            ratio_E
+            ratio_E,
+            vel_limits
             # min_X,
             # min_Y,
             # min_Z,
@@ -106,6 +105,7 @@ class XYZE(Machine):
     ):
         self.machine_precision = math.sqrt(ratio_X * ratio_Y)
         self.machine_precision_per_axis = np.abs(np.array([ratio_X, ratio_Y, ratio_Z, ratio_E]))
+        self.per_axis_velocity_limits = vel_limits
         
         self.transmission_ratio_X = ratio_X
         self.transmission_ratio_Y = ratio_Y
