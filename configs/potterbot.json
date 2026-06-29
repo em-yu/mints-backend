@@ -6,5 +6,5 @@
     {"name": "Z", "ratio": [-1, 1201], "velocityMax": 2},
     {"name": "E", "ratio": [1, 12963], "velocityMax": 0.05}
   ],
-  "targetVelocity": 20
+  "targetVelocity": 5
 }
