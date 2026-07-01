@@ -40,7 +40,7 @@ def load_machine(filename):
     machine = cls(*ratios, per_axes_vel_limit)
     axes = list(range(len(ratios)))
     programs = {
-        "Jog":   Jog(machine, velocity, axes=axes),
+        "Jog":   Jog(machine, velocity * 0.5, axes=axes), # allow to jog with more precision
         "GO_TO": GoToTarget(machine, velocity, axes=axes),
     }
 
