@@ -15,6 +15,7 @@ MAX_STEPS_PER_PERIOD = 25 # max of 25k steps / seconds => max of 25 steps per ms
 # These values have to match values in Stepdance generators.hpp (ie, we need to reupload Arduino sketch if changed)
 MAX_STEPS_PER_PERIOD_PER_CHANNEL = np.array([5, 5, 5, 5])
 
+# Number of channels that the stepdance board expects to receive at all frames
 NUM_EXPECTED_CHANNELS = 4
 
 
@@ -34,7 +35,8 @@ def clamp_vec_norm(vec, max_norm):
 
 def clamp_vec_for_machine_axes(machine, vec):
     # TODO: fix for 3 axes machines
-    throughput_vel_limits = np.abs(machine.fwd(MAX_STEPS_PER_PERIOD_PER_CHANNEL))
+    # throughput_vel_limits = np.abs(machine.fwd(MAX_STEPS_PER_PERIOD_PER_CHANNEL[machine.axes_index]))
+    throughput_vel_limits = machine.compute_max_linear_rates(MAX_STEPS_PER_PERIOD_PER_CHANNEL)
     mechanical_vel_limits = machine.per_axis_velocity_limits
     vel_limits = np.minimum(throughput_vel_limits, mechanical_vel_limits)
     # print("velocity limit:", vel_limits)
@@ -117,20 +119,21 @@ class Controller:
 
         # Inv kinematics => per stepper motion
         delta_machine = np.zeros(len(self.machine.channels))
-        delta_machine[self.axes] = delta_world
+        delta_machine[self.machine.axes_index] = delta_world
         controlled_channels_delta_in_period = self.machine.inv(delta_machine) # in steps/loop
         # Map to the 4 output channels as specified by controller
-        all_channels_delta_in_period = np.zeros(len(self.machine.channels))
-        all_channels_delta_in_period[self.axes] = controlled_channels_delta_in_period[self.axes]
+        all_channels_delta_in_period = np.zeros(NUM_EXPECTED_CHANNELS)
+        all_channels_delta_in_period[self.machine.axes_index] = controlled_channels_delta_in_period[self.machine.axes_index]
 
         # Encode values as [-128, 127] integers
+        # print(all_channels_delta_in_period)
         int_delta = np.clip(np.round(128 * all_channels_delta_in_period / MAX_STEPS_PER_PERIOD_PER_CHANNEL), -128, 127).astype(int)
         # if np.any(int_delta != 0):
         #     print(int_delta)
 
         # Apply to virtual machine and update UI
         rounded_delta = int_delta / 128 * MAX_STEPS_PER_PERIOD_PER_CHANNEL
-        self.machine.move(rounded_delta)
+        self.machine.move(rounded_delta[self.machine.axes_index])
 
         return encode_for_serial(int_delta)
     
@@ -146,15 +149,15 @@ class GoToTarget(Controller):
     def __init__(self, 
                 machine : Machine, 
                 velocity: float,
-                axes: list = None
+                # axes: list = None
                 ):
                 # axes : list):
 
         self.target = None
         self.velocity = velocity
 
-        if axes is not None:
-            self.axes = axes
+        # if axes is not None:
+        #     self.axes = axes
 
         super().__init__("go to target + extrude", machine)
 
@@ -164,7 +167,7 @@ class GoToTarget(Controller):
         if "target" in input_data:
             target = np.array(input_data["target"])
             # default: keep extrusion pos the same
-            if len(self.axes) == 4 and len(target) == 3:
+            if len(self.machine.axes_index) == 4 and len(target) == 3:
                 target = np.append(target, self.machine.end_effector_pos[3])
 
             self.target = target
@@ -200,7 +203,7 @@ class GoToTarget(Controller):
             next_vel = clamp_vec_for_machine_axes(self.machine, next_vel)
 
             # Clamp each axis to be exact if needed
-            for axis in range(len(self.axes)):
+            for axis in range(len(self.machine.axes_index)):
                 if next_vel[axis] > 0 and self.machine.end_effector_pos[axis] + next_vel[axis] > self.target[axis]:
                     next_vel[axis] = vec_to_target[axis]
                 elif next_vel[axis] < 0 and self.machine.end_effector_pos[axis] + next_vel[axis] < self.target[axis]:
@@ -215,12 +218,12 @@ class Jog(Controller):
 
     def __init__(self, 
                 machine : Machine, 
-                velocity: float, 
-                axes : list):
+                velocity: float):
+                # axes : list):
 
         self.velocity = velocity
-        self.displacement = np.zeros(len(axes))
-        self.axes = axes
+        self.displacement = np.zeros(len(machine.axes_index))
+        # self.axes = axes
         super().__init__("jog", machine)
 
     def receive_input(self, input_data):

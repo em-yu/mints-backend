@@ -38,10 +38,10 @@ def load_machine(filename):
             f"unknown kinematics {kind!r}; known: {', '.join(KINEMATICS)}"
         ) from None
     machine = cls(*ratios, per_axes_vel_limit)
-    axes = list(range(len(ratios)))
+    # axes = machine.axes_index
     programs = {
-        "Jog":   Jog(machine, velocity * 0.5, axes=axes), # allow to jog with more precision
-        "GO_TO": GoToTarget(machine, velocity, axes=axes),
+        "Jog":   Jog(machine, velocity * 0.5), # allow to jog with more precision
+        "GO_TO": GoToTarget(machine, velocity),
     }
 
     return machine, programs

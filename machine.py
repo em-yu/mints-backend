@@ -4,6 +4,7 @@ import math
 class Machine:
 
     machine_precision : float
+    axes_index : list
 
     end_effector_pos : np.ndarray
     channels : np.ndarray
@@ -32,6 +33,8 @@ class CoreXYandZ(Machine):
             ratio_Z,
             vel_limits
     ):
+        self.axes_index = [0, 1, 2]
+
         self.machine_precision = math.sqrt(ratio_A * ratio_B)
         self.machine_precision_per_axis = np.abs(np.array([ratio_A, ratio_B, ratio_Z]))
         self.per_axis_velocity_limits = vel_limits
@@ -84,6 +87,10 @@ class CoreXYandZ(Machine):
             'y': self.end_effector_pos[1],
             'z': self.end_effector_pos[2]
         }
+    
+    def compute_max_linear_rates(self, channel_max_step_rate):
+        # np.abs(self.fwd(channel_max_step_rate[self.axes_index]))
+        return np.abs(channel_max_step_rate[self.axes_index] * np.array([self.transmission_ratio_A, self.transmission_ratio_B, self.transmission_ratio_Z]))
 
 
 
@@ -103,6 +110,8 @@ class XYZE(Machine):
             # max_Y,
             # max_Z
     ):
+        self.axes_index = [0, 1, 2, 3]
+
         self.machine_precision = math.sqrt(ratio_X * ratio_Y)
         self.machine_precision_per_axis = np.abs(np.array([ratio_X, ratio_Y, ratio_Z, ratio_E]))
         self.per_axis_velocity_limits = vel_limits
@@ -165,3 +174,7 @@ class XYZE(Machine):
             'z': self.end_effector_pos[2],
             'e': self.end_effector_pos[3],
         }
+    
+    def compute_max_linear_rates(self, channel_max_step_rate):
+        return np.abs(channel_max_step_rate * np.array([self.transmission_ratio_X, self.transmission_ratio_Y, self.transmission_ratio_Z, self.transmission_ratio_E]))
+

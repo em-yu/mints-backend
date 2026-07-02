@@ -1,0 +1,9 @@
+{
+  "kinematics": "CoreXYandZ",
+  "axes": [
+    {"name": "X", "ratio": [-40, 3200], "velocityMax": 50},
+    {"name": "Y", "ratio": [-40, 3200], "velocityMax": 50},
+    {"name": "Z", "ratio": [1, 50], "velocityMax": 20}
+  ],
+  "targetVelocity": 40
+}
