@@ -144,6 +144,11 @@ async def ws_handler(websocket):
     websocket_connections.add(websocket)
     ws_update_program_state()
 
+    time_send = time.time()
+    # ws_send(json.dumps({
+    #             "type": "TEST_START",
+    #         }))
+
     while True:
         # print("ws loop")
         try:
@@ -167,6 +172,18 @@ async def ws_handler(websocket):
         #     if active_program is not None:
         #         print(f"Starting program {active_program.name}")
         #         active_program.start()
+
+        if m_data["event"] == "TEST_START":
+            time_send = time.time()
+            ws_send(json.dumps({
+                "type": "TEST_START",
+            }))
+            continue
+
+        if m_data["event"] == "TEST_STOP":
+            time_rcv_back = time.time()
+            print(f"round trip time = {time_rcv_back - time_send}")
+            continue
 
         if m_data["event"] == "SAVE_APP_DATA":
             app_data = m_data["data"]
