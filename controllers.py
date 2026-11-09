@@ -49,7 +49,7 @@ def clamp_vec_for_machine_axes(machine, vec):
     clamping_multiplier = np.max(clamping_multipliers_per_dim)
 
     if clamping_multiplier > 1:
-        # print(f"clamped velocity by {clamping_multiplier} because of axis {np.argmax(clamping_multipliers_per_dim)}")
+        print(f"WARNING: clamped velocity by {clamping_multiplier} because of axis {np.argmax(clamping_multipliers_per_dim)}")
         # print(vec / clamping_multiplier)
         return vec / clamping_multiplier
     
@@ -211,7 +211,88 @@ class GoToTarget(Controller):
 
             return next_vel
         
+        
 
+class GoToTargetVelocityExtrude(Controller):
+
+    target : np.ndarray
+    velocity : float
+    axes = [0, 1, 2, 3]
+
+    # t : float
+
+    def __init__(self, 
+                machine : Machine, 
+                velocity: float,
+                # axes: list = None
+                ):
+                # axes : list):
+
+        self.target = None
+        self.velocity = velocity
+
+        # if axes is not None:
+        #     self.axes = axes
+
+        super().__init__("go to target + extrude at given velocity", machine)
+
+
+    def receive_input(self, input_data):
+        print("receive")
+        print(input_data)
+        if "target" in input_data:
+            # target : [x, y, z, ve]
+            target = np.array(input_data["target"])
+            # default: keep extrusion pos the same
+            if len(self.machine.axes_index) == 4 and len(target) == 3:
+                target = np.append(target, 0)
+
+            self.target = target
+
+
+    def compute_next_frame(self):
+        if self.target is None:
+            return np.zeros(len(self.machine.end_effector_pos))
+        # Go towards current target
+        # - did we reach it yet?
+        curr_pos = self.machine.end_effector_pos
+        # curr_E = self.machine.extruder_pos
+
+        # target_pos = self.target[[0, 1, 2]]
+        # target_E = self.target[3]
+
+        target_xyz = self.target[:3]
+        target_ve = self.target[3]
+
+        vec_to_target_xyz = target_xyz - curr_pos[:3]
+        # print(f"target_xyz = {target_xyz}, target_ve = {target_ve}, vec_to_target_xyz = {vec_to_target_xyz}")
+
+        if np.all(np.abs(vec_to_target_xyz) < self.machine.machine_precision_per_axis[:3]):
+            self.target = None
+            self.status = ControllerStatus.FINISHED
+            return np.zeros(len(self.machine.end_effector_pos))
+        else:
+            norm_3d = np.linalg.norm(vec_to_target_xyz)
+            if norm_3d > 1e-6:
+                dir_to_target = vec_to_target_xyz / norm_3d
+            else:
+                dir_to_target = vec_to_target_xyz
+            # here it should be just for xyz (a 3D vector)
+            next_vel_xyz = self.velocity * dir_to_target
+            next_vel = np.append(next_vel_xyz, target_ve)
+
+            # make sure we're not blowing velocity limit of any axis
+            next_vel = clamp_vec_for_machine_axes(self.machine, next_vel)
+
+            # Clamp each axis to be exact if needed
+            for axis in range(len(vec_to_target_xyz)):
+                if next_vel[axis] > 0 and self.machine.end_effector_pos[axis] + next_vel[axis] > self.target[axis]:
+                    next_vel[axis] = vec_to_target_xyz[axis]
+                elif next_vel[axis] < 0 and self.machine.end_effector_pos[axis] + next_vel[axis] < self.target[axis]:
+                    next_vel[axis] = vec_to_target_xyz[axis]
+
+            return next_vel
+        
 
 
 class Jog(Controller):

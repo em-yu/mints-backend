@@ -4,7 +4,7 @@
     {"name": "X", "ratio": [1, 80], "velocityMax": 50},
     {"name": "Y", "ratio": [1, 80], "velocityMax": 50},
     {"name": "Z", "ratio": [1,400], "velocityMax": 20},
-    {"name": "E", "ratio": [1, 400], "velocityMax": 5}
+    {"name": "E", "ratio": [1, 400], "velocityMax": 20}
   ],
   "targetVelocity": 20
 }

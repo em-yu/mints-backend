@@ -14,7 +14,7 @@ import traceback
 
 from machine import CoreXYandZ, XYZE
 # from controller import SteeringController, QueuedTargetsController
-from controllers import Jog, GoToTarget, encode_for_serial
+from controllers import Jog, GoToTarget, GoToTargetVelocityExtrude, encode_for_serial
 
 LOOP_PERIOD_S = 0.001
 # LOOP_PERIOD_S = 0.0009
@@ -41,7 +41,8 @@ def load_machine(filename):
     # axes = machine.axes_index
     programs = {
         "Jog":   Jog(machine, velocity * 0.5), # allow to jog with more precision
-        "GO_TO": GoToTarget(machine, velocity),
+        # "GO_TO": GoToTarget(machine, velocity),
+        "GO_TO": GoToTargetVelocityExtrude(machine, velocity),
     }
 
     return machine, programs
