@@ -191,10 +191,10 @@ class GoToTarget(Controller):
             self.status = ControllerStatus.FINISHED
             return np.zeros(len(self.machine.end_effector_pos))
         else:
-            # only use 3D euclidean end-effector motion for computing the velocity target
-            norm_3d = np.linalg.norm(vec_to_target)
-            if norm_3d > 1e-6:
-                dir_to_target = vec_to_target / norm_3d
+            # WARNING: because we normalize velocity across all axes, the velocity specified as a target has weird weird units (XYZE norm)
+            norm_4d = np.linalg.norm(vec_to_target)
+            if norm_4d > 1e-6:
+                dir_to_target = vec_to_target / norm_4d
             else:
                 dir_to_target = vec_to_target
             next_vel = self.velocity * dir_to_target

@@ -86,18 +86,18 @@ except TypeError as e:
 active_program = None
 active_program_ID = None
 
-parser = argparse.ArgumentParser()
-parser.add_argument(
-     "--no-machine", default=True, help="Run without the machine connected (useful for development without machine access)", action="store_false", dest="run_machine"
-)
-parser.add_argument(
-    "--arduino-port", default="/dev/cu.usbmodem161560201", help="Arduino port"
-)
-parser.add_argument(
-    "--config", default="potterbot.json", help="Machine config file"
-)
+# parser = argparse.ArgumentParser()
+# parser.add_argument(
+#      "--no-machine", default=True, help="Run without the machine connected (useful for development without machine access)", action="store_false", dest="run_machine"
+# )
+# parser.add_argument(
+#     "--arduino-port", default="/dev/cu.usbmodem161560201", help="Arduino port"
+# )
+# parser.add_argument(
+#     "--config", default="potterbot.json", help="Machine config file"
+# )
 
-args = parser.parse_args()
+# args = parser.parse_args()
 
 start_time = time.time()
 
@@ -217,8 +217,8 @@ async def ws_handler(websocket):
             if m_data["program_key"] in programs:
                 active_program = programs[m_data["program_key"]]
 
-                print("execute:")
-                print(m_data)
+                # print("execute:")
+                # print(m_data)
 
                 # set other programs to inactive
                 for program_id, program in programs.items():
