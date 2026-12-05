@@ -3,9 +3,10 @@ Handles computations and communication between the UI and the stepdance board.
 
 ## Requirements
 
-- Python 3.8
+- Python 3.8 (more recent versions of Python seem to have updates on websocket package that breaks something, did not fix yet)
 - [Stepdance Board](!https://stepdance.org/)
 - [Machine In The Stack UI](!https://github.com/em-yu/motion-programming-ui)
+- [Stepdance Arduino library](TODO)
 
 ## Dependencies
 
@@ -40,19 +41,20 @@ The entry point is `main.py`.
 
 ```bash
 # Run WITHOUT a connected machine (development / no serial hardware)
-python main.py --no-machine
+python main.py --config axidraw --no-machine
 
-# Run WITH a connected machine, using the default serial port
-python main.py
+# Run WITH a connected machine, using the default serial port (defined in main.py)
+python main.py --config axidraw
 
 # Run with a specific serial port
-python main.py --arduino-port ## ADD REAL EXAMPLE
+python main.py --config axidraw --arduino-port /dev/cu.usbmodem184295101
 ```
 
 ### Command-line arguments
 
 | Argument | Default | Effect |
 | -------- | ------- | ------ |
+| `--config` | (axidraw) | Specifies which machine kinematics should be used (must correspond to the name of a config file in `configs` folder). |
 | `--no-machine` | (off) | When passed, runs without opening a serial connection. When omitted, the server attempts to connect to the Arduino. |
 | `--arduino-port` | `/dev/cu.usbmodem161560201` | Serial device path of the Arduino. Change this to match your system (e.g. `/dev/ttyACM0` on Linux, `COM3` on Windows). |
 
@@ -73,39 +75,6 @@ The server expects JSON messages containing an `"event"` field. These JSON messa
 
 ## Configuration
 
-### ??? What should this be called ???
-These values are defined directly in `main.py` and are edited in source:
-
-| Name | Value in source | Meaning |
-| ---- | --------------- | ------- |
-| `LOOP_PERIOD_S` | `0.0009` | Control-loop period in seconds. |
-| `MAX_STEPS_PER_PERIOD` | `25` | Maximum steps emitted per loop period |
-| `velocity_mm_per_s_xyz` | `50` | Target XYZ velocity in mm/s. |
-| `velocity_mm_per_s_e` | `2` | Target extruder velocity in mm/s. |
-
-### Motor Configuration
-| Class | Value in source | Meaning |
-| ---- | --------------- | ------- |
-| `Machine` | `` | Maps the inputs and outputs |
-| `CoreXYandZ` | `Machine` | Defines how the software translates software motion to motor motion  |
-| `XYZE` | `Machine`| Defines how the software translates software motion to motor motion |
-
-
-What is?
-Machine Precision
-End_Effector_pos
-Channels
-
-
-### Kinematics
-| Class | Value in source | Meaning |
-| ---- | --------------- | ------- |
-| `ControllerStatus` | `Enum` | The status of the queue |
-| `MotionMode` | `Enum` | ??? |
-| `Controller` | ` `| Defines how the motors of the machine are controlled |
-| `GoToTarget` | `Controller` | Computes machine movement  |
-| `GoToTargetAndExtrude` | `Controller` | Computes machine movement and extrusion |
-| `Jog` | `Controller` | Semi-real time input and computation of machine movement |
 
 ## Project Structure
 
@@ -118,6 +87,3 @@ Channels
 └── application_data/   # Saved/loaded UI application data 
 ```
 
-## License
-
-Add your license here.

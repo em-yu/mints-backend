@@ -12,17 +12,6 @@ class Machine:
 
     per_axis_velocity_limits : np.ndarray
 
-    # nb_axes : int
-
-    # up_bounds : np.ndarray
-    # low_bounds : np.ndarray
-
-    # def get_end_effector_pos(self):
-        # return self.end_effector_pos
-    
-    # def set_end_effector_position(self, pos : np.ndarray) -> bool:
-        # Unimplemented in base class
-        # return False
 
 class CoreXYandZ(Machine):
 
@@ -47,12 +36,6 @@ class CoreXYandZ(Machine):
         self.channels = np.zeros(3, dtype=float)
 
         self.channels_velocity = np.zeros(4, dtype=float)
-
-
-        # self.up_bounds = np.array([max_X, max_Y, max_Z], dtype=float)
-        # self.low_bounds = np.array([min_X, min_Y, min_Z], dtype=float)
-
-        # self.nb_axes = 3
 
     def fwd(self, dC) -> np.ndarray:
         dA, dB, dZ = dC
@@ -103,12 +86,6 @@ class XYZE(Machine):
             ratio_Z,
             ratio_E,
             vel_limits
-            # min_X,
-            # min_Y,
-            # min_Z,
-            # max_X,
-            # max_Y,
-            # max_Z
     ):
         self.axes_index = [0, 1, 2, 3]
 
@@ -122,21 +99,13 @@ class XYZE(Machine):
         self.transmission_ratio_E = ratio_E
 
         self.end_effector_pos = np.zeros(4, dtype=float)
-        # self.extruder_pos = 0
         self.channels = np.zeros(4, dtype=float)
 
         self.channels_velocity = np.zeros(4, dtype=float)
 
-        # self.up_bounds = np.array([max_X, max_Y, max_Z], dtype=float)
-        # self.low_bounds = np.array([min_X, min_Y, min_Z], dtype=float)
-
-        # self.nb_axes = 3
 
     def fwd(self, dC) -> np.ndarray:
         dX, dY, dZ, dE = dC
-        # transmission
-        # dA_world = dA * self.transmission_ratio_A
-        # dB_world = dB * self.transmission_ratio_B
         # kinematics
         dX_world = dX * self.transmission_ratio_X
         dY_world = dY * self.transmission_ratio_Y
@@ -146,13 +115,6 @@ class XYZE(Machine):
     
     def inv(self, dP) -> np.ndarray:
         dX, dY, dZ, dE = dP
-        # # kinematics
-        # dA = dX + dY
-        # dB = dX - dY
-        # # transmission
-        # dA /= self.transmission_ratio_A
-        # dB /= self.transmission_ratio_B
-        # dZ /= self.transmission_ratio_Z
         return np.array([
             dX / self.transmission_ratio_X,
             dY / self.transmission_ratio_Y,
@@ -165,7 +127,6 @@ class XYZE(Machine):
         self.channels = self.channels + delta_channels
         xyze = self.fwd(self.channels)
         self.end_effector_pos = xyze
-        # self.extruder_pos = xyze[3]
 
     def get_position(self):
         return {

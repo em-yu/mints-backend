@@ -17,7 +17,6 @@ from machine import CoreXYandZ, XYZE
 from controllers import Jog, GoToTarget, encode_for_serial
 
 LOOP_PERIOD_S = 0.001
-# LOOP_PERIOD_S = 0.0009
 # This number is determined by the frame rate in Stepdance. We may want to lower it in order to gain better resolution at low velocities?
 MAX_STEPS_PER_PERIOD = 25 # max of 25k steps / seconds => max of 25 steps per ms (loop period)
 # MAX_STEPS_PER_PERIOD = 25000 # max of 25k steps / seconds => max of 25 steps per ms (loop period)
@@ -57,7 +56,7 @@ parser.add_argument(
     "--arduino-port", default="/dev/cu.usbmodem161560201", help="Arduino port"
 )
 parser.add_argument(
-    "--config", default="potterbot", help="Machine config file"
+    "--config", default="axidraw", help="Machine config file"
 )
 args = parser.parse_args()
 
@@ -86,18 +85,6 @@ except TypeError as e:
 active_program = None
 active_program_ID = None
 
-# parser = argparse.ArgumentParser()
-# parser.add_argument(
-#      "--no-machine", default=True, help="Run without the machine connected (useful for development without machine access)", action="store_false", dest="run_machine"
-# )
-# parser.add_argument(
-#     "--arduino-port", default="/dev/cu.usbmodem161560201", help="Arduino port"
-# )
-# parser.add_argument(
-#     "--config", default="potterbot.json", help="Machine config file"
-# )
-
-# args = parser.parse_args()
 
 start_time = time.time()
 
@@ -158,7 +145,6 @@ async def ws_handler(websocket):
             if active_program is not None:
                 active_program.pause()
                 active_program = None
-            # TODO: maybe put in more "reset" logic, like pretend the machine got homed
             break
 
         # print("ws rcv:", message)
@@ -167,11 +153,6 @@ async def ws_handler(websocket):
         # Commented out debug log for perf
         # print("received:")
         # print(m_data)
-
-        # if m_data["event"] == "START_PROGRAM":
-        #     if active_program is not None:
-        #         print(f"Starting program {active_program.name}")
-        #         active_program.start()
 
         if m_data["event"] == "TEST_START":
             time_send = time.time()
@@ -252,10 +233,6 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
             continue
 
         bytes_delta = active_program.run()
-        # Inv kinematics => per stepper motion
-        # next_channels_delta_in_period = plotter.inv(dp[0], dp[1], dp[2]) # in steps/loop
-        # Encode values as [-128, 127] integers
-        # int_delta = np.clip(np.round(128 * next_channels_delta_in_period / MAX_STEPS_PER_PERIOD), -128, 127).astype(int)
 
         # Send to stepdance through serial
         # only if we are connected to the machine
@@ -264,24 +241,8 @@ async def main_loop_fixed_time(stepdance_writer, period_s):
             await stepdance_send(stepdance_writer, bytes_delta)
 
         # Apply to virtual machine and update UI
-        # rounded_delta = int_delta / 128 * MAX_STEPS_PER_PERIOD
-        # plotter.move(rounded_delta)
         ws_update_program_state()
-        # ws_send(json.dumps(
-        #     {
-        #         "type": "UPDATE_MACHINE_STATE",
-        #         "data":
-        #         {
-        #             "machine": machine.get_position(),
-        #             "program":
-        #             {
-        #                 "status": active_program.status.name,
-        #                 "action_ID": active_program_ID
-        #             }
-        #         }
-        #     }
-            
-        # ))
+
 
 
 
